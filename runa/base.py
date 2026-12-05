@@ -30,6 +30,14 @@ CREATE TABLE IF NOT EXISTS hallazgos (
 );
 """
 
+# Estados posibles de un hallazgo (protocolo del SPEC). "nuevo" es el inicial.
+ESTADOS = ["nuevo", "revisado", "confirmado", "falso-positivo"]
+
+
+class ErrorMarcar(Exception):
+    """El id no existe, es ambiguo, o el estado no es válido."""
+
+
 # Campos que se actualizan al re-escanear. estado y nota_ia NO están:
 # lo que marcaste a mano o escribió la IA no se pisa.
 CAMPOS_DEL_ESCANEO = ["archivo", "linea", "regla", "severidad", "categoria", "fragmento",
@@ -72,16 +80,61 @@ def guardar(conexion, hallazgos):
     return nuevos, actualizados
 
 
-def listar(conexion, origen_repo=None):
-    """Devuelve los hallazgos (como dicts), de más grave a menos grave."""
+def listar(conexion, origen_repo=None, estados=None, severidades=None):
+    """Devuelve los hallazgos (como dicts), de más grave a menos grave.
+
+    Filtros opcionales (si vienen vacíos, no filtran):
+      origen_repo  nombre del repo (se compara sin el @commit)
+      estados      lista, ej ["confirmado", "nuevo"]
+      severidades  lista, ej ["alta", "crítica"]
+    """
+    condiciones, parametros = [], []
+    if origen_repo:
+        nombre = origen_repo.split("@")[0]
+        condiciones.append("(origen_repo = ? OR origen_repo LIKE ?)")
+        parametros += [nombre, nombre + "@%"]
+    if estados:
+        condiciones.append(f"estado IN ({', '.join('?' * len(estados))})")
+        parametros += list(estados)
+    if severidades:
+        condiciones.append(f"severidad IN ({', '.join('?' * len(severidades))})")
+        parametros += list(severidades)
+
+    donde = ("WHERE " + " AND ".join(condiciones)) if condiciones else ""
     orden = ("CASE severidad WHEN 'crítica' THEN 0 WHEN 'alta' THEN 1 WHEN 'media' THEN 2 "
              "WHEN 'baja' THEN 3 ELSE 4 END, archivo, linea")
-    if origen_repo:
-        # Se compara por nombre de repo (sin el @commit)
-        filas = conexion.execute(
-            f"SELECT * FROM hallazgos WHERE origen_repo = ? OR origen_repo LIKE ? ORDER BY {orden}",
-            (origen_repo, origen_repo.split("@")[0] + "@%"),
-        )
-    else:
-        filas = conexion.execute(f"SELECT * FROM hallazgos ORDER BY {orden}")
+    filas = conexion.execute(f"SELECT * FROM hallazgos {donde} ORDER BY {orden}", parametros)
     return [dict(f) for f in filas]
+
+
+def buscar_id(conexion, id_o_prefijo):
+    """Encuentra el id completo a partir del id o de su comienzo (ej: '2535' -> '2535744e5026').
+
+    Así no hace falta copiar los 12 caracteres. Si el comienzo coincide con más de
+    un hallazgo, o con ninguno, es un error (no adivinamos).
+    """
+    texto = (id_o_prefijo or "").strip().lower()
+    if len(texto) < 4:
+        raise ErrorMarcar(f"id '{id_o_prefijo}' muy corto: usá al menos 4 caracteres.")
+    filas = conexion.execute("SELECT id FROM hallazgos WHERE id LIKE ?", (texto + "%",)).fetchall()
+    if not filas:
+        raise ErrorMarcar(f"No hay ningún hallazgo con id '{id_o_prefijo}'. Mirá los ids con: runa listar")
+    if len(filas) > 1:
+        candidatos = ", ".join(f["id"] for f in filas)
+        raise ErrorMarcar(f"El id '{id_o_prefijo}' es ambiguo ({candidatos}). Escribí más caracteres.")
+    return filas[0]["id"]
+
+
+def marcar(conexion, id_o_prefijo, estado):
+    """Cambia el estado de UN hallazgo. Devuelve (id completo, estado anterior).
+
+    Este cambio sobrevive a los re-escaneos: guardar() nunca toca `estado`.
+    """
+    if estado not in ESTADOS:
+        raise ErrorMarcar(f"Estado '{estado}' no válido. Opciones: {', '.join(ESTADOS)}")
+    id_completo = buscar_id(conexion, id_o_prefijo)
+    anterior = conexion.execute("SELECT estado FROM hallazgos WHERE id = ?",
+                                (id_completo,)).fetchone()["estado"]
+    conexion.execute("UPDATE hallazgos SET estado = ? WHERE id = ?", (estado, id_completo))
+    conexion.commit()
+    return id_completo, anterior

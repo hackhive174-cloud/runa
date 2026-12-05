@@ -56,8 +56,12 @@ $env:PYTHONUTF8=1
 .\runa.bat objetivo-vulnerable     # = .venv python -m runa <carpeta> [--base x.db] [--origen nombre] [--abrir]
                                    # también deja armado reportes\runa-<repo>.html
 
-# Regenerar el reporte HTML desde la base y abrirlo (Fase 2)
-.\runa.bat reporte [--repo objetivo-vulnerable] [--no-abrir] [--salida x.html]
+# Regenerar el reporte HTML desde la base y abrirlo (Fase 2/3)
+.\runa.bat reporte [--repo R] [--ocultar-fp] [--estado E,E] [--severidad S,S] [--no-abrir] [--salida x.html]
+
+# Triage (Fase 3): ver ids y marcar estado (nuevo / revisado / confirmado / falso-positivo)
+.\runa.bat listar [--repo R] [--estado E,E] [--severidad S,S]
+.\runa.bat marcar <id o comienzo del id> [<id>...] --estado falso-positivo
 
 # Tests (sin red). Con $env:RUNA_TEST_SEMGREP=1 corre también el de punta a punta (usa red)
 .\.venv\Scripts\python.exe -X utf8 -m unittest discover -s tests -t . -v

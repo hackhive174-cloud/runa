@@ -13,6 +13,7 @@ from datetime import datetime
 from pathlib import Path
 
 from runa.config import RAIZ
+from runa.base import ESTADOS
 from runa.hallazgos import SEVERIDADES
 
 # Carpeta de reportes (está en .gitignore: pueden tener código y secretos ajenos)
@@ -129,8 +130,23 @@ def agrupar(hallazgos):
     return resultado
 
 
-def generar_html(hallazgos, titulo="runa — reporte", fecha=None):
-    """Arma el HTML completo del reporte a partir de una lista de hallazgos."""
+def _estados_html(hallazgos, ocultos):
+    """Renglón bajo el resumen: cuántos hay en cada estado (+ cuántos se ocultaron)."""
+    conteo = Counter(h.get("estado", "nuevo") for h in hallazgos)
+    partes = [f'<span class="estado estado-{_ancla(e)}">{_e(e)}: {n}</span>'
+              for e, n in sorted(conteo.items(), key=lambda par: ESTADOS.index(par[0])
+                                 if par[0] in ESTADOS else 99)]
+    if ocultos:
+        partes.append(f'<span class="ocultos">{ocultos} falso(s) positivo(s) oculto(s)</span>')
+    return '<p class="estados">Estados: ' + " ".join(partes) + "</p>" if partes else ""
+
+
+def generar_html(hallazgos, titulo="runa — reporte", fecha=None, ocultos=0):
+    """Arma el HTML completo del reporte a partir de una lista de hallazgos.
+
+    `ocultos` = cuántos se sacaron antes (ej: falsos positivos con --ocultar-fp);
+    solo se usa para avisarlo arriba, así nunca parece que "desaparecieron" sin razón.
+    """
     fecha = fecha or datetime.now().strftime("%Y-%m-%d %H:%M")
     conteo = Counter(h["severidad"] for h in hallazgos)
     origenes = sorted({h.get("origen_repo", "") for h in hallazgos} - {""})
@@ -169,6 +185,7 @@ def generar_html(hallazgos, titulo="runa — reporte", fecha=None):
 </header>
 <main>
 {_resumen_html(conteo, len(hallazgos))}
+{_estados_html(hallazgos, ocultos)}
 <nav class="indice"><ul>{"".join(indice)}</ul></nav>
 {"".join(cuerpo)}
 </main>
@@ -178,7 +195,13 @@ def generar_html(hallazgos, titulo="runa — reporte", fecha=None):
 """
 
 
-def escribir(hallazgos, ruta=None, nombre_repo=None):
+def sin_falsos_positivos(hallazgos):
+    """Saca los marcados como falso-positivo. Devuelve (los que quedan, cuántos se sacaron)."""
+    quedan = [h for h in hallazgos if h.get("estado") != "falso-positivo"]
+    return quedan, len(hallazgos) - len(quedan)
+
+
+def escribir(hallazgos, ruta=None, nombre_repo=None, ocultos=0):
     """Genera el reporte y lo guarda en disco. Devuelve la ruta del archivo.
 
     Por defecto: reportes/runa-<repo>.html (o reportes/runa-todos.html si no hay filtro).
@@ -189,7 +212,7 @@ def escribir(hallazgos, ruta=None, nombre_repo=None):
     ruta = Path(ruta)
     ruta.parent.mkdir(parents=True, exist_ok=True)
     titulo = f"runa — {nombre_repo.split('@')[0]}" if nombre_repo else "runa — todos los repos"
-    ruta.write_text(generar_html(hallazgos, titulo=titulo), encoding="utf-8")
+    ruta.write_text(generar_html(hallazgos, titulo=titulo, ocultos=ocultos), encoding="utf-8")
     return ruta
 
 
@@ -227,7 +250,14 @@ small { color: #7a8396; font-weight: 400; }
 .cat { background: #e8ebf1; padding: 2px 8px; border-radius: 4px; font-size: 13px; }
 .estado { margin-left: auto; font-size: 12px; padding: 2px 8px; border-radius: 10px; border: 1px solid #b9c0ce; color: #5b6478; }
 .estado-confirmado { background: #c62828; color: #fff; border-color: #c62828; }
+.estado-revisado { background: #e3f2fd; color: #1565c0; border-color: #90caf9; }
 .estado-falso-positivo { text-decoration: line-through; }
+.estados { font-size: 13px; color: #5b6478; margin: -8px 0 18px; display: flex; gap: 8px;
+           align-items: center; flex-wrap: wrap; }
+.estados .estado { margin-left: 0; }
+.ocultos { font-style: italic; }
+/* Un falso positivo que se muestra (sin --ocultar-fp) queda apagado */
+.hallazgo:has(.estado-falso-positivo) { opacity: .55; }
 .regla { font-size: 13px; color: #5b6478; margin-top: 8px; }
 details { font-size: 13px; color: #5b6478; margin-top: 4px; }
 details ul { margin: 4px 0; }

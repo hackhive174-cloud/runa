@@ -164,6 +164,73 @@ Variantes:
 
 ---
 
+## Fase 3 — Triage (marcar estado)
+
+Estados: `nuevo` (el inicial) · `revisado` · `confirmado` · `falso-positivo`.
+
+### 1. Tests automáticos (sin red)
+```powershell
+.\.venv\Scripts\python.exe -X utf8 -m unittest discover -s tests -t . -v
+```
+- [ ] `OK (skipped=1)` — 48 tests (17 nuevos en `test_triage.py`).
+
+### 2. Ver qué hay para marcar
+```powershell
+.\runa.bat listar
+```
+- [ ] Tabla con `id · severidad · estado · dónde · categoría`; los 8 en `nuevo`.
+
+Filtros (se combinan; varios valores con coma):
+```powershell
+.\runa.bat listar --estado nuevo,revisado
+.\runa.bat listar --severidad alta
+.\runa.bat listar --repo objetivo-vulnerable --estado confirmado
+```
+
+### 3. Marcar uno como falso positivo (la prueba pedida)
+```powershell
+.\runa.bat marcar 3866b10bb2e5 --estado falso-positivo
+```
+- [ ] Dice `3866b10bb2e5: nuevo -> falso-positivo`.
+- Alcanza con el comienzo del id (mínimo 4 caracteres): `.\runa.bat marcar 3866 --estado falso-positivo`.
+- Varios de una: `.\runa.bat marcar 2535 25ad --estado revisado`.
+- Un id que no existe o es ambiguo da `ERROR` y no toca nada (los demás de la lista sí se marcan).
+
+### 4. El estado sobrevive a un nuevo escaneo
+```powershell
+.\runa.bat objetivo-vulnerable
+```
+- [ ] Dice `Nuevos: 0, ya conocidos: 8` y en la tabla `config.py:14` sigue en `falso-positivo`.
+
+### 5. Reporte ocultando los falsos positivos
+```powershell
+.\runa.bat reporte --repo objetivo-vulnerable --ocultar-fp
+```
+- [ ] Dice `runa: reporte con 7 hallazgos (1 falso(s) positivo(s) oculto(s))`.
+- [ ] En el navegador: resumen **4 alta · 2 media · 1 baja · 7 total**, debajo
+      `Estados: nuevo: 7 · 1 falso(s) positivo(s) oculto(s)`, y `config.py:14` **no aparece**.
+
+### 6. ...pero sigue en la base
+```powershell
+.\runa.bat listar --estado falso-positivo
+```
+- [ ] Aparece `3866b10bb2e5 ... falso-positivo  config.py:14`.
+
+### 7. Reporte completo (sin `--ocultar-fp`)
+```powershell
+.\runa.bat reporte --repo objetivo-vulnerable
+```
+- [ ] Están los 8. El falso positivo se ve **apagado y con la etiqueta tachada**.
+- [ ] `confirmado` = etiqueta roja llena, `revisado` = celeste, `nuevo` = gris.
+- Otros filtros del reporte: `--estado confirmado` (solo lo confirmado) y `--severidad alta,media`.
+
+### Volver todo a "nuevo" (para repetir la prueba)
+```powershell
+.\runa.bat marcar 3866 --estado nuevo
+```
+
+---
+
 ## Dudas / pendientes anotados
 
 - **OneDrive:** el SPEC recomienda que runa viva fuera de OneDrive. Hoy está en
@@ -189,8 +256,14 @@ Variantes:
 - **Archivos ignorados por git:** si la carpeta escaneada es un repo git, Semgrep respeta su
   `.gitignore` (no escanea lo ignorado). Para repos bajados con "Git Exposed" está bien;
   si hiciera falta, se puede sumar `--no-git-ignore`.
-- **Subcomando `reporte`:** `runa reporte` genera el reporte. Si alguna vez querés escanear
-  una carpeta que se llame literalmente "reporte", usá `.\runa.bat .\reporte`.
+- **Subcomandos `listar`, `marcar`, `reporte`:** si alguna vez querés escanear una carpeta
+  que se llame literalmente así, usá `.\runa.bat .\reporte`.
+- **Re-escanear y el reporte automático:** `runa <carpeta>` muestra TODOS en su reporte
+  (el falso positivo apagado). Si lo querés limpio, agregá `--ocultar-fp` también ahí.
+- **Hallazgos que desaparecen:** si arreglás un bug y re-escaneás, el hallazgo viejo queda en
+  la base (no se borra solo). Decisión abierta: ¿marcarlo como "ya no aparece" en algún momento?
+- **Estilo del FP apagado:** usa CSS `:has()` (Chrome/Edge/Firefox actuales). En un navegador
+  viejo simplemente no se apaga; la etiqueta tachada se ve igual.
 - **El test de punta a punta** (`RUNA_TEST_SEMGREP=1`) usa una base temporal, pero deja
   el reporte en `reportes\runa-objetivo-vulnerable.html` (lo pisa; está ignorado por git).
 - **ids y repos con el mismo nombre:** el id usa el nombre de la carpeta. Dos repos distintos
