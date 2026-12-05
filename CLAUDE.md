@@ -50,7 +50,7 @@ Hermana de **mirador** (`..\mirador`, clon de Burp), pero separada:
 
 # Escaneo manual con Semgrep contra el objetivo de prueba (Fase 0)
 $env:PYTHONUTF8=1
-.\.venv\Scripts\semgrep.exe scan --config p/default --metrics=off objetivo-vulnerable
+.\.venv\Scripts\semgrep.exe scan --config p/default --config p/secrets --config p/nodejsscan --metrics=off objetivo-vulnerable
 ```
 
 (El comando `runa <carpeta>` llega en la Fase 1.)
