@@ -3,17 +3,21 @@
     runa <carpeta>                         escanea con Semgrep, guarda en SQLite y arma el reporte
     runa listar [--estado X] [--severidad Y] [--repo R]
                                            muestra los hallazgos con su id y estado
-    runa marcar <id> [<id>...] --estado E  cambia el estado (nuevo/revisado/confirmado/falso-positivo)
+    runa marcar <id> [<id>...] --estado E [--severidad S] [--nota "texto"]
+                                           cambia estado / severidad / nota_ia
     runa reporte [--ocultar-fp] ...        regenera el reporte HTML desde la base y lo abre
+    runa contexto [--estado nuevo] ...     hallazgos + código alrededor, para la revisión IA (Fase 4)
+    runa aplicar <revision.json>           aplica las decisiones de la revisión IA a la base
 """
 
 import argparse
+import json
 import sys
 import webbrowser
 
-from runa import base, escaneo, hallazgos, reporte
+from runa import base, contexto, escaneo, hallazgos, reporte
 
-SUBCOMANDOS = ("listar", "marcar", "reporte")
+SUBCOMANDOS = ("listar", "marcar", "reporte", "contexto", "aplicar")
 
 
 def _consola_utf8():
@@ -132,25 +136,121 @@ def comando_listar(argumentos):
 def comando_marcar(argumentos):
     parser = argparse.ArgumentParser(
         prog="runa marcar",
-        description="Cambia el estado de uno o varios hallazgos. Alcanza con los primeros "
-                    "caracteres del id (mínimo 4) si no se repiten.")
+        description="Cambia estado, severidad y/o nota_ia de uno o varios hallazgos. Alcanza "
+                    "con los primeros caracteres del id (mínimo 4) si no se repiten.")
     parser.add_argument("ids", nargs="+", help="id(s) del hallazgo (ver: runa listar)")
-    parser.add_argument("--estado", required=True, choices=base.ESTADOS, help="estado nuevo")
+    parser.add_argument("--estado", choices=base.ESTADOS, help="estado nuevo")
+    parser.add_argument("--severidad", choices=base.SEVERIDADES,
+                        help="ajustar la severidad (queda fija aunque re-escanees)")
+    parser.add_argument("--nota", help="texto para nota_ia (para notas largas, mejor: runa aplicar)")
     parser.add_argument("--base", help="ruta de la base SQLite (por defecto datos/runa.db)")
     args = parser.parse_args(argumentos)
+    if args.estado is None and args.severidad is None and args.nota is None:
+        parser.error("pasá al menos --estado, --severidad o --nota")
 
     conexion = base.conectar(args.base)
     errores = 0
     try:
         for id_o_prefijo in args.ids:
             try:
-                id_completo, anterior = base.marcar(conexion, id_o_prefijo, args.estado)
-                print(f"  {id_completo}: {anterior} -> {args.estado}")
+                id_completo, anterior = base.marcar(conexion, id_o_prefijo, args.estado,
+                                                    args.nota, args.severidad)
+                print(f"  {id_completo}: {_cambios(anterior, args.estado, args.severidad, args.nota)}")
             except base.ErrorMarcar as error:
                 print(f"  ERROR: {error}", file=sys.stderr)
                 errores += 1
     finally:
         conexion.close()
+    return 1 if errores else 0
+
+
+def _cambios(anterior, estado, severidad, nota):
+    """Texto corto de lo que cambió, ej: 'nuevo -> confirmado, alta -> crítica, nota ok'."""
+    partes = []
+    if estado is not None:
+        partes.append(f"{anterior['estado']} -> {estado}")
+    if severidad is not None:
+        partes.append(f"{anterior['severidad']} -> {severidad}")
+    if nota is not None:
+        partes.append("nota guardada")
+    return ", ".join(partes)
+
+
+# ---------------------------------------------------------------- contexto (Fase 4)
+
+def comando_contexto(argumentos):
+    parser = argparse.ArgumentParser(
+        prog="runa contexto",
+        description="Muestra los hallazgos con el código de alrededor, para que Claude Code los revise.")
+    parser.add_argument("--estado", default="nuevo", help="qué estados mostrar (con coma). Por defecto: nuevo")
+    parser.add_argument("--repo", help="solo este repo (nombre de carpeta)")
+    parser.add_argument("--severidad", help="solo estas severidades (con coma)")
+    parser.add_argument("--id", help="solo este hallazgo (id o comienzo del id)")
+    parser.add_argument("--alrededor", type=int, default=contexto.LINEAS_ALREDEDOR,
+                        help=f"líneas de código arriba y abajo (por defecto {contexto.LINEAS_ALREDEDOR})")
+    parser.add_argument("--base", help="ruta de la base SQLite (por defecto datos/runa.db)")
+    args = parser.parse_args(argumentos)
+
+    estados, severidades = _lista_de(args.estado), _lista_de(args.severidad)
+    _validar(estados, base.ESTADOS, "estado")
+    _validar(severidades, hallazgos.SEVERIDADES, "severidad")
+
+    conexion = base.conectar(args.base)
+    try:
+        if args.id:
+            try:
+                id_completo = base.buscar_id(conexion, args.id)
+            except base.ErrorMarcar as error:
+                print(f"ERROR: {error}", file=sys.stderr)
+                return 1
+            filas = [f for f in base.listar(conexion) if f["id"] == id_completo]
+        else:
+            filas = base.listar(conexion, args.repo, estados, severidades)
+    finally:
+        conexion.close()
+    print(contexto.armar(filas, args.alrededor))
+    return 0
+
+
+# ---------------------------------------------------------------- aplicar (Fase 4)
+
+def comando_aplicar(argumentos):
+    parser = argparse.ArgumentParser(
+        prog="runa aplicar",
+        description="Aplica un archivo JSON con decisiones de revisión: "
+                    '[{"id": "...", "estado": "confirmado", "severidad": "crítica", "nota": "..."}]')
+    parser.add_argument("archivo", help="ruta del .json (ej: datos/revisiones/revision.json)")
+    parser.add_argument("--base", help="ruta de la base SQLite (por defecto datos/runa.db)")
+    args = parser.parse_args(argumentos)
+
+    try:
+        with open(args.archivo, encoding="utf-8") as f:
+            decisiones = json.load(f)
+    except (OSError, json.JSONDecodeError) as error:
+        print(f"ERROR: no pude leer {args.archivo}: {error}", file=sys.stderr)
+        return 2
+    if not isinstance(decisiones, list):
+        print("ERROR: el JSON tiene que ser una lista de decisiones [ {...}, {...} ]", file=sys.stderr)
+        return 2
+
+    conexion = base.conectar(args.base)
+    errores = 0
+    try:
+        for i, d in enumerate(decisiones, start=1):
+            if not isinstance(d, dict) or not d.get("id"):
+                print(f"  ERROR en la decisión {i}: falta el id", file=sys.stderr)
+                errores += 1
+                continue
+            try:
+                id_completo, anterior = base.marcar(conexion, d["id"], d.get("estado"),
+                                                    d.get("nota"), d.get("severidad"))
+                print(f"  {id_completo}: {_cambios(anterior, d.get('estado'), d.get('severidad'), d.get('nota'))}")
+            except base.ErrorMarcar as error:
+                print(f"  ERROR en la decisión {i} ({d['id']}): {error}", file=sys.stderr)
+                errores += 1
+    finally:
+        conexion.close()
+    print(f"\n  {len(decisiones) - errores} aplicada(s), {errores} con error.")
     return 1 if errores else 0
 
 
@@ -198,7 +298,8 @@ def main(argumentos=None):
     # (Para escanear una carpeta que se llame igual que un subcomando, usar .\nombre)
     if argumentos and argumentos[0] in SUBCOMANDOS:
         comando = {"listar": comando_listar, "marcar": comando_marcar,
-                   "reporte": comando_reporte}[argumentos[0]]
+                   "reporte": comando_reporte, "contexto": comando_contexto,
+                   "aplicar": comando_aplicar}[argumentos[0]]
         return comando(argumentos[1:])
     return comando_escanear(argumentos)
 

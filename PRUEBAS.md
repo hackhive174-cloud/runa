@@ -231,6 +231,84 @@ Filtros (se combinan; varios valores con coma):
 
 ---
 
+## Fase 4 — Revisión IA (skill en Claude Code, SIN API)
+
+La IA es **Claude Code** con tu suscripción. runa no llama a ninguna API ni pide claves:
+solo le da a Claude el contexto (`runa contexto`) y recibe sus decisiones (`runa aplicar`).
+
+Piezas nuevas:
+- Skill: [.claude/skills/revisar-hallazgos/SKILL.md](.claude/skills/revisar-hallazgos/SKILL.md)
+- `runa contexto` → hallazgos pendientes + ±20 líneas del archivo real (bug marcado con `>>`).
+- `runa aplicar <revision.json>` → aplica estado / severidad / nota_ia de muchos de una vez.
+- `runa marcar ... --nota "..." --severidad crítica` → lo mismo a mano, de a uno.
+- La base guarda `carpeta` (ruta del repo), `severidad_semgrep` (original) y
+  `severidad_ajustada`. Una base vieja se migra sola al abrirla.
+
+### 1. Tests automáticos
+```powershell
+.\.venv\Scripts\python.exe -X utf8 -m unittest discover -s tests -t . -v
+```
+- [ ] `OK (skipped=1)` — 65 tests (17 nuevos en `test_revision.py`).
+
+### 2. Preparar (base con los 8 en "nuevo")
+```powershell
+.\runa.bat marcar 2535 366d 3866 f8fd 43a3 25ad 5e48 31d8 --estado nuevo
+.\runa.bat objetivo-vulnerable
+```
+(Re-escanear hace falta UNA vez si la base es de antes de la Fase 4: así guarda la ruta del repo.)
+Ojo: las severidades ajustadas quedan fijas aunque vuelvas el estado a "nuevo" (ver dudas).
+
+### 3. Invocar el skill desde Claude Code
+Abrí Claude Code **en la carpeta `runa`** (para que encuentre `.claude/skills/`) y escribí:
+```
+/revisar-hallazgos
+```
+o en palabras: "revisá los hallazgos nuevos de runa". Para un solo repo:
+`/revisar-hallazgos solo los de objetivo-vulnerable`.
+
+Lo que hace Claude, en orden (lo vas viendo):
+1. `runa listar --estado nuevo`
+2. `runa contexto --estado nuevo` (y abre/busca en el repo si necesita más)
+3. Razona cada uno: origen del dato → lugar peligroso → protecciones → impacto.
+4. Escribe `datos\revisiones\revision-AAAAMMDD-HHMM.json` con sus decisiones.
+5. `runa aplicar <ese json>` → `runa listar` → `runa reporte --ocultar-fp`.
+
+### 4. Resultado esperado con objetivo-vulnerable (verificado el 2026-12-05)
+```
+  2535744e5026  crítica    confirmado      app.py:19      inyección SQL
+  f8fdd72b7c98  crítica    confirmado      server.js:13   inyección SQL
+  366d98df27e3  alta       confirmado      config.py:6    secretos hardcodeados
+  25ad463fe3c3  media      confirmado      app.py:28      XSS
+  5e4861d8e2ac  media      falso-positivo  app.py:32      código de depuración activo
+  3866b10bb2e5  media      confirmado      config.py:14   secretos hardcodeados
+  43a311d13182  media      confirmado      server.js:22   XSS
+  31d828f0fe82  baja       falso-positivo  server.js:8    CSRF
+```
+- [ ] Los 5 bugs plantados quedan **confirmados**, cada uno con su nota.
+- [ ] Los 2 extra quedan **falso-positivo** con el por qué: `debug=True` está dentro de
+      `if __name__ == "__main__"` (no corre en producción) y CSRF no aplica (solo GET, sin sesión).
+- [ ] Severidades ajustadas con motivo: las 2 SQLi suben a **crítica**; XSS de JS baja a media
+      (reflejado, sin sesión); SECRET_KEY baja a media (`configurar()` no se llama nunca).
+- [ ] Ninguna llamada a API ni pedido de clave.
+
+La IA razona: no es determinista. Otra corrida puede redactar distinto o discutir una severidad;
+lo importante es que los 5 reales salgan confirmados y los 2 de ruido como falso positivo.
+
+### 5. Ver el resultado
+```powershell
+.\runa.bat reporte --repo objetivo-vulnerable --ocultar-fp
+```
+- [ ] Resumen **2 crítica · 1 alta · 3 media · 6 total**, `confirmado: 6 · 2 falso(s) positivo(s) oculto(s)`.
+- [ ] Cada tarjeta tiene el recuadro amarillo **Nota IA** y, si cambió, "severidad ajustada (Semgrep: alta)".
+
+### 6. Nada se pierde al re-escanear
+```powershell
+.\runa.bat objetivo-vulnerable
+```
+- [ ] Siguen las 2 críticas, los estados y las notas.
+
+---
+
 ## Dudas / pendientes anotados
 
 - **OneDrive:** el SPEC recomienda que runa viva fuera de OneDrive. Hoy está en
@@ -262,6 +340,16 @@ Filtros (se combinan; varios valores con coma):
   (el falso positivo apagado). Si lo querés limpio, agregá `--ocultar-fp` también ahí.
 - **Hallazgos que desaparecen:** si arreglás un bug y re-escaneás, el hallazgo viejo queda en
   la base (no se borra solo). Decisión abierta: ¿marcarlo como "ya no aparece" en algún momento?
+- **Severidad ajustada es "pegajosa":** una vez que la IA (o vos) la cambia, los re-escaneos
+  ya no la tocan, aunque vuelvas el estado a "nuevo". Hoy no hay comando para "volver a la de
+  Semgrep" (se puede poner a mano con `--severidad`). ¿Hace falta un `--severidad semgrep`?
+- **El skill se descubre al abrir Claude Code:** si lo agregaste con una sesión ya abierta y
+  `/revisar-hallazgos` no aparece, cerrá y abrí Claude Code en la carpeta `runa`.
+- **Muchos hallazgos:** el skill va de a tandas por severidad (más de ~15), para no llenar el
+  contexto. En repos grandes conviene filtrar con `--repo` y `--severidad crítica,alta`.
+- **El AWS key del objetivo** salió confirmado aunque el archivo dice que es falso: es el bug
+  plantado, y el criterio del skill es "un comentario no alcanza en un repo real". Nunca valida
+  claves contra el servicio (eso queda para vos, con scope).
 - **Estilo del FP apagado:** usa CSS `:has()` (Chrome/Edge/Firefox actuales). En un navegador
   viejo simplemente no se apaga; la etiqueta tachada se ve igual.
 - **El test de punta a punta** (`RUNA_TEST_SEMGREP=1`) usa una base temporal, pero deja

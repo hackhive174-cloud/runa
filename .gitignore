@@ -13,3 +13,5 @@ reportes/
 semgrep-salida*.json
 # Repos de terceros clonados/importados para escanear
 repos/
+# Permisos locales de Claude Code (personales). Los skills de .claude/skills/ SI van a git
+.claude/settings.local.json

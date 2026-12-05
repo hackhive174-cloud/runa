@@ -61,14 +61,22 @@ $env:PYTHONUTF8=1
 
 # Triage (Fase 3): ver ids y marcar estado (nuevo / revisado / confirmado / falso-positivo)
 .\runa.bat listar [--repo R] [--estado E,E] [--severidad S,S]
-.\runa.bat marcar <id o comienzo del id> [<id>...] --estado falso-positivo
+.\runa.bat marcar <id o comienzo del id> [<id>...] --estado falso-positivo [--severidad crítica] [--nota "..."]
+
+# Revisión IA (Fase 4): la hace el skill /revisar-hallazgos (Claude Code, SIN API)
+.\runa.bat contexto [--estado nuevo] [--repo R] [--id X] [--alrededor 20]   # lo que lee la IA
+.\runa.bat aplicar datos\revisiones\revision-AAAAMMDD-HHMM.json             # lo que escribe la IA
 
 # Tests (sin red). Con $env:RUNA_TEST_SEMGREP=1 corre también el de punta a punta (usa red)
 .\.venv\Scripts\python.exe -X utf8 -m unittest discover -s tests -t . -v
 ```
 
 Módulos (`runa/`): `config.py` (rutas, packs de reglas) · `escaneo.py` (corre Semgrep) ·
-`hallazgos.py` (parser + deduplicado, lógica pura) · `base.py` (SQLite) · `reporte.py` (HTML, lógica pura) · `__main__.py` (CLI).
+`hallazgos.py` (parser + deduplicado, lógica pura) · `base.py` (SQLite, migra sola columnas nuevas) · `reporte.py` (HTML, lógica pura) ·
+`contexto.py` (Markdown para la IA, lógica pura) · `__main__.py` (CLI).
+Skill de la capa IA: `.claude/skills/revisar-hallazgos/SKILL.md`. La IA escribe en la base
+**solo vía `runa aplicar` / `runa marcar`** (validan id, estado y severidad), nunca SQL a mano.
+Severidad ajustada (`severidad_ajustada = 1`) y `estado` / `nota_ia` no se pisan al re-escanear.
 El reporte HTML: un solo archivo, CSS adentro, **sin JS ni recursos externos**, y **todo texto del
 repo escaneado se escapa** (`reporte._e`): el código ajeno nunca se ejecuta en el reporte.
 `runa.bat` tiene que quedar en **ASCII puro** (cmd rompe con acentos o rayas largas).

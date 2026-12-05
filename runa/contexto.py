@@ -1,0 +1,77 @@
+"""Contexto de los hallazgos para la revisión IA (Fase 4). Lógica pura, sin red ni API.
+
+Arma un texto en Markdown con cada hallazgo pendiente y MÁS código alrededor que el
+fragmento guardado (por defecto 20 líneas arriba y abajo), leído del archivo real.
+Ese texto lo lee Claude Code dentro del skill `revisar-hallazgos`: la IA es Claude Code
+con la suscripción del usuario, runa no llama a ninguna API.
+"""
+
+from pathlib import Path
+
+# Líneas de código arriba y abajo del bug que se muestran a la IA
+LINEAS_ALREDEDOR = 20
+
+
+def _codigo_alrededor(h, alrededor):
+    """Lee el archivo real y devuelve (texto, aviso). Las líneas del bug van marcadas con '>>'.
+
+    Si no se puede leer (base vieja sin `carpeta`, archivo movido), se usa el fragmento
+    guardado y se avisa para que la IA lo tenga en cuenta.
+    """
+    carpeta = h.get("carpeta")
+    if not carpeta:
+        return h.get("fragmento", ""), "sin ruta del repo (re-escaneá para que runa la guarde)"
+    ruta = Path(carpeta) / h["archivo"]
+    try:
+        lineas = ruta.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return h.get("fragmento", ""), f"no pude leer {ruta} (¿se movió o borró el repo?)"
+
+    desde = max(1, h["linea"] - alrededor)
+    hasta = min(len(lineas), (h.get("linea_fin") or h["linea"]) + alrededor)
+    bug_desde, bug_hasta = h["linea"], h.get("linea_fin") or h["linea"]
+    texto = "\n".join(
+        f"{'>>' if bug_desde <= n <= bug_hasta else '  '}{n:>5} | {lineas[n - 1]}"
+        for n in range(desde, hasta + 1)
+    )
+    return texto, ""
+
+
+def _lenguaje(archivo):
+    """Etiqueta del bloque de código Markdown según la extensión (solo para que se lea mejor)."""
+    extension = Path(archivo).suffix.lower()
+    return {".py": "python", ".js": "javascript", ".ts": "typescript", ".java": "java",
+            ".php": "php", ".rb": "ruby", ".go": "go", ".jsx": "jsx", ".tsx": "tsx",
+            ".cs": "csharp", ".sh": "bash", ".yml": "yaml", ".yaml": "yaml"}.get(extension, "")
+
+
+def armar(hallazgos, alrededor=LINEAS_ALREDEDOR):
+    """Devuelve el Markdown con todos los hallazgos, listo para que lo lea la IA."""
+    if not hallazgos:
+        return "No hay hallazgos pendientes con esos filtros.\n"
+
+    partes = [f"# runa — {len(hallazgos)} hallazgo(s) para revisar\n"]
+    for i, h in enumerate(hallazgos, start=1):
+        codigo, aviso = _codigo_alrededor(h, alrededor)
+        otras = [r for r in (h.get("reglas") or "").split(", ") if r and r != h["regla"]]
+        ruta_completa = str(Path(h["carpeta"]) / h["archivo"]) if h.get("carpeta") else h["archivo"]
+        partes.append(f"""
+---
+
+## {i}. `{h['id']}` — {h['categoria']} en {h['archivo']}:{h['linea']}
+
+- **id:** `{h['id']}`
+- **archivo:** `{ruta_completa}` (líneas {h['linea']}-{h.get('linea_fin') or h['linea']})
+- **severidad actual:** {h['severidad']} (Semgrep dijo: {h.get('severidad_semgrep') or h['severidad']})
+- **estado:** {h['estado']}
+- **regla:** `{h['regla']}`{f" (+{len(otras)} reglas más: {', '.join(otras)})" if otras else ""}
+- **repo:** {h.get('origen_repo', '')}
+- **mensaje de Semgrep:** {h.get('mensaje', '')}
+{f"- **nota anterior:** {h['nota_ia']}" if h.get('nota_ia') else ""}
+{f"- **AVISO:** {aviso}" if aviso else ""}
+
+```{_lenguaje(h['archivo'])}
+{codigo}
+```
+""")
+    return "".join(partes)

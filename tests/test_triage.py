@@ -39,7 +39,7 @@ class TestMarcar(ConBaseTemporal):
 
     def test_marcar_por_id_completo(self):
         id_, anterior = base.marcar(self.conexion, ID_SECRET_KEY, "falso-positivo")
-        self.assertEqual((id_, anterior), (ID_SECRET_KEY, "nuevo"))
+        self.assertEqual((id_, anterior["estado"]), (ID_SECRET_KEY, "nuevo"))
         self.assertEqual(self.estado_de(ID_SECRET_KEY), "falso-positivo")
 
     def test_marcar_por_prefijo(self):

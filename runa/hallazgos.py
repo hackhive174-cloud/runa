@@ -201,6 +201,7 @@ def hallazgo_de_grupo(grupo, carpeta, origen_repo):
         "origen_repo": origen_repo,
         "mensaje": principal["mensaje"],
         "reglas": ", ".join(reglas),
+        "carpeta": str(Path(carpeta).resolve()),   # para que la IA pueda leer el archivo entero
     }
 
 

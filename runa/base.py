@@ -26,22 +26,38 @@ CREATE TABLE IF NOT EXISTS hallazgos (
     linea_fin    INTEGER,
     mensaje      TEXT,            -- explicación de Semgrep de la regla principal
     reglas       TEXT,            -- todas las reglas que dispararon en este bug
-    escaneado_en TEXT             -- fecha/hora del último escaneo que lo vio
+    escaneado_en TEXT,            -- fecha/hora del último escaneo que lo vio
+    carpeta      TEXT,            -- ruta absoluta de la carpeta escaneada (para leer el código)
+    severidad_semgrep  TEXT,      -- la severidad original de Semgrep (nunca se cambia a mano)
+    severidad_ajustada INTEGER NOT NULL DEFAULT 0   -- 1 = la cambió la IA o una persona
 );
 """
+
+# Columnas agregadas después de la Fase 1. Una base vieja no las tiene:
+# conectar() las suma solas (ALTER TABLE), sin perder nada de lo que ya está.
+COLUMNAS_AGREGADAS = {
+    "carpeta": "TEXT",
+    "severidad_semgrep": "TEXT",
+    "severidad_ajustada": "INTEGER NOT NULL DEFAULT 0",
+}
+
+# Severidades válidas (de menor a mayor). Igual que hallazgos.SEVERIDADES;
+# está repetida acá para que base.py no dependa del parser.
+SEVERIDADES = ["info", "baja", "media", "alta", "crítica"]
 
 # Estados posibles de un hallazgo (protocolo del SPEC). "nuevo" es el inicial.
 ESTADOS = ["nuevo", "revisado", "confirmado", "falso-positivo"]
 
 
 class ErrorMarcar(Exception):
-    """El id no existe, es ambiguo, o el estado no es válido."""
+    """El id no existe, es ambiguo, o el estado/severidad no es válido."""
 
 
-# Campos que se actualizan al re-escanear. estado y nota_ia NO están:
-# lo que marcaste a mano o escribió la IA no se pisa.
-CAMPOS_DEL_ESCANEO = ["archivo", "linea", "regla", "severidad", "categoria", "fragmento",
-                      "origen_repo", "linea_fin", "mensaje", "reglas", "escaneado_en"]
+# Campos que se actualizan al re-escanear. estado, nota_ia y severidad_ajustada NO están:
+# lo que marcaste a mano o escribió la IA no se pisa. `severidad` es especial (ver guardar).
+CAMPOS_DEL_ESCANEO = ["archivo", "linea", "regla", "categoria", "fragmento",
+                      "origen_repo", "linea_fin", "mensaje", "reglas", "escaneado_en",
+                      "carpeta", "severidad_semgrep"]
 
 
 def conectar(ruta=None):
@@ -51,25 +67,44 @@ def conectar(ruta=None):
     conexion = sqlite3.connect(ruta)
     conexion.row_factory = sqlite3.Row
     conexion.executescript(ESQUEMA)
+    _migrar(conexion)
     return conexion
+
+
+def _migrar(conexion):
+    """Suma las columnas nuevas a una base creada con una versión anterior de runa."""
+    existentes = {fila["name"] for fila in conexion.execute("PRAGMA table_info(hallazgos)")}
+    for columna, tipo in COLUMNAS_AGREGADAS.items():
+        if columna not in existentes:
+            conexion.execute(f"ALTER TABLE hallazgos ADD COLUMN {columna} {tipo}")
+    # Bases viejas: la severidad que tienen es la de Semgrep
+    conexion.execute("UPDATE hallazgos SET severidad_semgrep = severidad WHERE severidad_semgrep IS NULL")
+    conexion.commit()
 
 
 def guardar(conexion, hallazgos):
     """Inserta los hallazgos; si el id ya existe, actualiza todo menos estado y nota_ia.
+
+    La severidad: si la ajustó la IA o una persona (severidad_ajustada = 1) se respeta;
+    si no, se actualiza con la de Semgrep. La de Semgrep queda siempre en severidad_semgrep.
 
     Devuelve (nuevos, actualizados).
     """
     ahora = datetime.now().isoformat(timespec="seconds")
     nuevos = actualizados = 0
     for h in hallazgos:
-        fila = dict(h, escaneado_en=ahora)
+        fila = dict(h, escaneado_en=ahora, severidad_semgrep=h["severidad"],
+                    carpeta=h.get("carpeta"))
         existe = conexion.execute("SELECT 1 FROM hallazgos WHERE id = ?", (fila["id"],)).fetchone()
         if existe:
             asignaciones = ", ".join(f"{c} = :{c}" for c in CAMPOS_DEL_ESCANEO)
-            conexion.execute(f"UPDATE hallazgos SET {asignaciones} WHERE id = :id", fila)
+            conexion.execute(
+                f"UPDATE hallazgos SET {asignaciones}, "
+                f"severidad = CASE WHEN severidad_ajustada = 1 THEN severidad ELSE :severidad END "
+                f"WHERE id = :id", fila)
             actualizados += 1
         else:
-            columnas = ["id", "estado", "nota_ia"] + CAMPOS_DEL_ESCANEO
+            columnas = ["id", "estado", "nota_ia", "severidad"] + CAMPOS_DEL_ESCANEO
             conexion.execute(
                 f"INSERT INTO hallazgos ({', '.join(columnas)}) "
                 f"VALUES ({', '.join(':' + c for c in columnas)})",
@@ -125,16 +160,27 @@ def buscar_id(conexion, id_o_prefijo):
     return filas[0]["id"]
 
 
-def marcar(conexion, id_o_prefijo, estado):
-    """Cambia el estado de UN hallazgo. Devuelve (id completo, estado anterior).
+def marcar(conexion, id_o_prefijo, estado=None, nota=None, severidad=None):
+    """Cambia estado, nota_ia y/o severidad de UN hallazgo. Devuelve (id completo, fila anterior).
 
-    Este cambio sobrevive a los re-escaneos: guardar() nunca toca `estado`.
+    Lo que no se pasa (None) no se toca. Todo sobrevive a los re-escaneos:
+    guardar() nunca toca estado ni nota_ia, y respeta la severidad ajustada.
     """
-    if estado not in ESTADOS:
+    if estado is None and nota is None and severidad is None:
+        raise ErrorMarcar("No hay nada que cambiar: pasá --estado, --nota y/o --severidad.")
+    if estado is not None and estado not in ESTADOS:
         raise ErrorMarcar(f"Estado '{estado}' no válido. Opciones: {', '.join(ESTADOS)}")
+    if severidad is not None and severidad not in SEVERIDADES:
+        raise ErrorMarcar(f"Severidad '{severidad}' no válida. Opciones: {', '.join(SEVERIDADES)}")
+
     id_completo = buscar_id(conexion, id_o_prefijo)
-    anterior = conexion.execute("SELECT estado FROM hallazgos WHERE id = ?",
-                                (id_completo,)).fetchone()["estado"]
-    conexion.execute("UPDATE hallazgos SET estado = ? WHERE id = ?", (estado, id_completo))
+    anterior = dict(conexion.execute("SELECT * FROM hallazgos WHERE id = ?", (id_completo,)).fetchone())
+    if estado is not None:
+        conexion.execute("UPDATE hallazgos SET estado = ? WHERE id = ?", (estado, id_completo))
+    if nota is not None:
+        conexion.execute("UPDATE hallazgos SET nota_ia = ? WHERE id = ?", (nota.strip(), id_completo))
+    if severidad is not None:
+        conexion.execute("UPDATE hallazgos SET severidad = ?, severidad_ajustada = 1 WHERE id = ?",
+                         (severidad, id_completo))
     conexion.commit()
     return id_completo, anterior

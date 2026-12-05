@@ -62,6 +62,14 @@ def _fragmento_html(h):
     return "<pre>" + "".join(filas) + "</pre>"
 
 
+def _ajuste_html(h):
+    """Si la severidad la cambió la IA o una persona, muestra cuál había puesto Semgrep."""
+    original = h.get("severidad_semgrep")
+    if original and original != h["severidad"]:
+        return f' · <span class="ajuste">severidad ajustada (Semgrep: {_e(original)})</span>'
+    return ""
+
+
 def _tarjeta_html(h):
     """Un hallazgo: archivo:línea, severidad, categoría, regla, mensaje y código."""
     lineas = f"{h['linea']}" if not h.get("linea_fin") or h["linea_fin"] == h["linea"] \
@@ -84,7 +92,7 @@ def _tarjeta_html(h):
     <span class="cat">{_e(h['categoria'])}</span>
     <span class="estado estado-{_ancla(h.get('estado', 'nuevo'))}">{_e(h.get('estado', 'nuevo'))}</span>
   </header>
-  <div class="regla">Regla: <code>{_e(h['regla'])}</code></div>
+  <div class="regla">Regla: <code>{_e(h['regla'])}</code>{_ajuste_html(h)}</div>
   {otras_html}
   <p class="mensaje">{_e(h.get('mensaje', ''))}</p>
   {_fragmento_html(h)}
@@ -267,6 +275,8 @@ pre { background: #1d2330; color: #dfe4ee; padding: 10px 0; border-radius: 6px; 
 pre > span { display: block; padding: 0 14px; }
 pre .num { color: #6c7489; user-select: none; }
 pre .bug { background: rgba(229, 57, 53, .28); border-left: 3px solid #e53935; padding-left: 11px; }
+.ajuste { color: #7a1fa2; font-weight: 600; }
+.nota { white-space: pre-wrap; }
 .nota { margin-top: 10px; background: #fff8e1; border-left: 4px solid #f9a825; padding: 8px 12px; font-size: 14px; }
 .pie { margin-top: 8px; font-size: 12px; color: #7a8396; }
 .vacio { color: #7a8396; font-style: italic; }
