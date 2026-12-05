@@ -56,6 +56,72 @@ en Express (server.js:8).
 
 ---
 
+## Fase 1 — Escaneo + guardado
+
+### 1. Tests automáticos (sin red, ~1 s)
+```powershell
+.\.venv\Scripts\python.exe -X utf8 -m unittest discover -s tests -t . -v
+```
+- [ ] `OK` (19 tests + 1 salteado: el de punta a punta).
+
+Con el de punta a punta (corre Semgrep de verdad, usa red, ~30 s):
+```powershell
+$env:RUNA_TEST_SEMGREP=1
+.\.venv\Scripts\python.exe -X utf8 -m unittest discover -s tests -t . -v
+Remove-Item Env:RUNA_TEST_SEMGREP
+```
+- [ ] `Ran 20 tests ... OK`.
+
+### 2. Escanear el objetivo con el comando `runa`
+```powershell
+.\runa.bat objetivo-vulnerable
+```
+(En `cmd` alcanza con `runa objetivo-vulnerable`. En PowerShell hace falta el `.\`.)
+
+Salida esperada (verificada el 2026-12-05):
+```
+Semgrep disparó 16 reglas -> 8 hallazgos (deduplicados por archivo + líneas). Nuevos: 8, ya conocidos: 0.
+
+  [   alta] app.py:19                inyección SQL                2535744e5026
+  [   alta] config.py:6              secretos hardcodeados        366d98df27e3
+  [   alta] config.py:14             secretos hardcodeados        3866b10bb2e5
+  [   alta] server.js:13             inyección SQL                f8fdd72b7c98
+  [   alta] server.js:22             XSS                          43a311d13182
+  [  media] app.py:28                XSS                          25ad463fe3c3
+  [  media] app.py:32                código de depuración activo  5e4861d8e2ac
+  [   baja] server.js:8              CSRF                         31d828f0fe82
+```
+- [ ] 16 disparos de Semgrep quedan en **8 hallazgos**: cada bug aparece una sola vez.
+- [ ] Están los 5 bugs plantados (app.py:19, app.py:28, config.py:6, server.js:13, server.js:22).
+- [ ] Se creó `datos\runa.db` (y `git status` NO la muestra).
+
+### 3. Re-escanear no duplica
+```powershell
+.\runa.bat objetivo-vulnerable
+```
+- [ ] Dice `Nuevos: 0, ya conocidos: 8`. Los ids son los mismos.
+
+### 4. Mirar la base por dentro (todos los campos)
+```powershell
+.\.venv\Scripts\python.exe -X utf8 -c "import sqlite3; c=sqlite3.connect('datos/runa.db'); c.row_factory=sqlite3.Row; r=c.execute(\"select * from hallazgos where archivo='app.py' and linea=19\").fetchone(); [print(k, '=', r[k]) for k in r.keys()]"
+```
+- [ ] Aparecen los 10 campos del protocolo: `id, archivo, linea, regla, severidad, categoria,
+      fragmento, estado (= nuevo), nota_ia (vacía), origen_repo (= objetivo-vulnerable@<commit>)`.
+- [ ] Y los de apoyo: `linea_fin, mensaje, reglas` (las 5 reglas que dispararon) y `escaneado_en`.
+- [ ] `fragmento` tiene el código real con número de línea (`  19 |     cursor.execute(f"SELECT ...`).
+
+### Cómo se decide cada campo (para revisar si estás de acuerdo)
+- **Deduplicado:** se juntan los disparos del **mismo archivo cuyos rangos de líneas se pisan**
+  (no solo la línea exacta: la SQLi de app.py venía como 16-19 + 19, y el XSS de JS como 21-22 + 22).
+  Un rango de más de 10 líneas no se junta con nada (no se "come" bugs distintos).
+- **linea / regla:** las del disparo más preciso (rango más angosto; si empatan, el más severo).
+- **severidad:** la más alta del grupo. Semgrep `ERROR`→alta, `WARNING`→media, `INFO`→baja.
+- **categoria:** primero por el nombre de la regla (`sql`, `xss`, `secret`...), después por CWE.
+- **id:** hash de `repo + archivo + línea + categoría` (sin el commit). Re-escanear el mismo repo
+  da los mismos ids, y **no pisa `estado` ni `nota_ia`** (lo que marques en la Fase 3 queda).
+
+---
+
 ## Dudas / pendientes anotados
 
 - **OneDrive:** el SPEC recomienda que runa viva fuera de OneDrive. Hoy está en
@@ -63,12 +129,24 @@ en Express (server.js:8).
   sincronizar el `.venv` (miles de archivos) y la base. Decisión abierta: ¿moverlo?
 - **`PYTHONUTF8=1`:** en Windows, Semgrep puede fallar al leer/imprimir caracteres
   no-ASCII (los comentarios en español) si la consola no está en UTF-8. Con esa variable
-  se evita. En la Fase 1 el comando `runa` la va a setear solo.
+  se evita. El comando `runa` ya la setea solo (Fase 1).
 - **Reglas:** con `p/default` solo NO alcanza: se le escapan la SQLi de JS y la clave AWS.
   Por eso se suman `p/secrets` y `p/nodejsscan` (necesitan internet para bajarse). Decisión
   abierta: ¿guardar las reglas localmente para escanear offline y que no cambien entre corridas?
 - **Claves de ejemplo:** Semgrep ignora a propósito las claves de ejemplo de la doc de AWS
   (`AKIA...EXAMPLE`). En el objetivo usamos claves falsas inventadas. Ojo en repos reales:
   una clave con "EXAMPLE" no va a aparecer (está bien, casi siempre es de juguete).
-- **Duplicados:** un mismo bug dispara varias reglas (la SQLi de app.py:19 sale 4 veces).
-  En la Fase 1/2 conviene agruparlos por archivo+línea para no inflar el reporte.
+- **Duplicados:** RESUELTO en la Fase 1 (agrupar rangos que se pisan, ver arriba).
+- **"crítica":** Semgrep nunca la pone (su máximo es ERROR → alta). Queda para cuando la
+  revisión IA (Fase 4) ajuste la severidad. ¿Te parece bien o querés algún criterio automático?
+- **Campos extra:** además de los 10 del protocolo guardo `linea_fin`, `mensaje`, `reglas`,
+  `escaneado_en`. No cambian el contrato; ayudan al reporte y a la IA.
+- **Secreto no detectado:** `config.py:9` (`SECRET_KEY = "super-secreto-123"` a nivel módulo)
+  y la `AWS_SECRET_ACCESS_KEY` de la línea 7 no disparan regla propia (la 7 se ve en el
+  fragmento de la 6). Es un límite de las reglas de Semgrep, no de runa. Para la IA (Fase 4).
+- **Archivos ignorados por git:** si la carpeta escaneada es un repo git, Semgrep respeta su
+  `.gitignore` (no escanea lo ignorado). Para repos bajados con "Git Exposed" está bien;
+  si hiciera falta, se puede sumar `--no-git-ignore`.
+- **ids y repos con el mismo nombre:** el id usa el nombre de la carpeta. Dos repos distintos
+  con la misma carpeta (ej. dos "app") compartirían ids. Se puede pasar `--origen nombre` para
+  diferenciarlos.

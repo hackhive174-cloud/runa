@@ -1,0 +1,20 @@
+"""Configuración compartida de runa: rutas y reglas de Semgrep. Python puro."""
+
+from pathlib import Path
+
+# Carpeta raíz del proyecto (la que tiene SPEC.md)
+RAIZ = Path(__file__).resolve().parent.parent
+
+# Base SQLite por defecto. datos/ está en .gitignore (puede tener secretos ajenos).
+RUTA_BASE = RAIZ / "datos" / "runa.db"
+
+# Paquetes de reglas de Semgrep. Los tres juntos encuentran los 5 bugs plantados
+# en objetivo-vulnerable/ (ver PRUEBAS.md, Fase 0): con p/default solo NO alcanza.
+REGLAS = ["p/default", "p/secrets", "p/nodejsscan"]
+
+# Rangos de más de estas líneas no se agrupan con otros hallazgos
+# (ver hallazgos.agrupar): un rango gigante "se comería" bugs distintos.
+MAX_LINEAS_PARA_AGRUPAR = 10
+
+# Líneas de contexto arriba y abajo del bug que se guardan en "fragmento"
+LINEAS_CONTEXTO = 1

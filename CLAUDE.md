@@ -51,9 +51,17 @@ Hermana de **mirador** (`..\mirador`, clon de Burp), pero separada:
 # Escaneo manual con Semgrep contra el objetivo de prueba (Fase 0)
 $env:PYTHONUTF8=1
 .\.venv\Scripts\semgrep.exe scan --config p/default --config p/secrets --config p/nodejsscan --metrics=off objetivo-vulnerable
+
+# Escanear una carpeta y guardar los hallazgos en datos\runa.db (Fase 1)
+.\runa.bat objetivo-vulnerable     # = .venv python -m runa <carpeta> [--base x.db] [--origen nombre]
+
+# Tests (sin red). Con $env:RUNA_TEST_SEMGREP=1 corre también el de punta a punta (usa red)
+.\.venv\Scripts\python.exe -X utf8 -m unittest discover -s tests -t . -v
 ```
 
-(El comando `runa <carpeta>` llega en la Fase 1.)
+Módulos (`runa/`): `config.py` (rutas, packs de reglas) · `escaneo.py` (corre Semgrep) ·
+`hallazgos.py` (parser + deduplicado, lógica pura) · `base.py` (SQLite) · `__main__.py` (CLI).
+`runa.bat` tiene que quedar en **ASCII puro** (cmd rompe con acentos o rayas largas).
 
 Recrear el entorno desde cero:
 
