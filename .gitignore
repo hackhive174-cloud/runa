@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+# Entorno virtual: no va a git
+.venv/
+.venv-*/
+# Base SQLite con hallazgos (pueden incluir código/secretos de repos reales): nunca subirla
+datos/
+*.db
+*.db-*
+# Reportes generados (HTML/JSON de escaneos): se regeneran, y pueden tener código de terceros
+reportes/
+*.sarif
+semgrep-salida*.json
+# Repos de terceros clonados/importados para escanear
+repos/

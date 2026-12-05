@@ -1,0 +1,83 @@
+# CLAUDE.md — instrucciones para trabajar en runa
+
+> Este archivo es para el agente (Claude). Dice **cómo** se trabaja en este repo.
+> El **qué** y el **por qué** del producto están en [SPEC.md](SPEC.md). Los pasos de
+> prueba manual están en [PRUEBAS.md](PRUEBAS.md).
+
+## Qué es
+
+Herramienta de **hackhive** para **buscar bugs en código fuente (SAST)** para bug bounty.
+Hermana de **mirador** (`..\mirador`, clon de Burp), pero separada:
+
+- mirador = **dinámico** (app corriendo, tráfico HTTP).
+- runa = **estático** (lee los archivos del repo, caja blanca).
+
+"runa" = descifrar los símbolos del código para revelar lo oculto.
+
+## Arquitectura (ya decidida, no se discute)
+
+```
+ carpeta/repo ──► Semgrep (capa 1: patrones) ──► parser ──► SQLite (datos/runa.db)
+                                                               │
+                         ┌─────────────────────────────────────┤
+                         ▼                                     ▼
+          skill de Claude Code (capa 2: IA)          reporte HTML (sin servidor)
+          completa nota_ia / ajusta severidad        + export a bug-bounty-assistant
+```
+
+- **Python 3.10**, un solo entorno `.venv`. Windows.
+- **Motor: Semgrep.** NO escribir un analizador propio con regex.
+- **La IA NO es por API**: es un skill de Claude Code que lee los hallazgos de la base.
+- **Salida:** SQLite + reporte HTML que se abre solo en el navegador.
+- **Protocolo de hallazgos** (contrato estable, ver SPEC.md): `id, archivo, linea, regla,
+  severidad, categoria, fragmento, estado, nota_ia, origen_repo`.
+- Export de hallazgos confirmados: al formato que YA usa el bug-bounty-assistant
+  (`findings/<programa>/`, skill `report-builder`). No inventar formato propio.
+
+## Convenciones
+
+1. **Lógica pura separada de la presentación** (parser, base, reporte en módulos propios, testeables).
+2. **Una responsabilidad por módulo.**
+3. **Código simple y comentado en español. Primero que funcione.**
+4. Si algo queda dudoso, anotarlo en `PRUEBAS.md`, no inventar.
+5. Código, comentarios, variables y commits: **en español**.
+
+## Comandos
+
+```powershell
+# Versión de Semgrep (confirma el entorno)
+.\.venv\Scripts\semgrep.exe --version
+
+# Escaneo manual con Semgrep contra el objetivo de prueba (Fase 0)
+$env:PYTHONUTF8=1
+.\.venv\Scripts\semgrep.exe scan --config p/default --metrics=off objetivo-vulnerable
+```
+
+(El comando `runa <carpeta>` llega en la Fase 1.)
+
+Recrear el entorno desde cero:
+
+```powershell
+py -3.10 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+## Objetivo de prueba
+
+`objetivo-vulnerable/`: archivos chicos con bugs **plantados a propósito** (SQLi, secreto
+hardcodeado, XSS). Se escanea esto para probar todo, nunca repos reales durante el desarrollo.
+Los "secretos" ahí son **falsos**.
+
+## Flujo de trabajo (obligatorio)
+
+- **Una fase por vez, en orden** (las de SPEC.md). Al terminar cada una: tests en verde,
+  explicación en español simple, `PRUEBAS.md` actualizado, commit si quedó verde, y
+  **PARAR** hasta el "siguiente".
+- No reconstruir lo que ya anda.
+
+## Seguridad y git (reglas duras)
+
+- **NUNCA commitear** `datos/`, `.venv/`, reportes generados ni repos de terceros (`repos/`).
+  Los hallazgos de repos reales pueden contener secretos ajenos.
+- **Nunca** mandar el email ni datos personales del usuario a servicios externos.
+- Semgrep se corre con `--metrics=off` (no mandar telemetría).
