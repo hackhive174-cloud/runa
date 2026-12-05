@@ -122,6 +122,48 @@ Semgrep disparó 16 reglas -> 8 hallazgos (deduplicados por archivo + líneas). 
 
 ---
 
+## Fase 2 — Reporte HTML
+
+### 1. Tests automáticos (sin red)
+```powershell
+.\.venv\Scripts\python.exe -X utf8 -m unittest discover -s tests -t . -v
+```
+- [ ] `OK (skipped=1)` — 31 tests (11 nuevos del reporte).
+
+### 2. Generar y abrir el reporte desde la base
+```powershell
+.\runa.bat reporte --repo objetivo-vulnerable
+```
+- [ ] Dice `runa: reporte con 8 hallazgos -> ...\runa\reportes\runa-objetivo-vulnerable.html`.
+- [ ] Se abre solo en el navegador (es un archivo local: la barra dice `file:///...`).
+
+Variantes:
+- `.\runa.bat reporte` → todos los repos de la base, en `reportes\runa-todos.html`.
+- `--no-abrir` → solo lo genera. `--salida otra\ruta.html` → otro lugar.
+- `.\runa.bat objetivo-vulnerable` (escanear) **también** deja el reporte armado y muestra
+  la ruta en la última línea (`Reporte: ...`). Con `--abrir` lo abre al terminar.
+
+### 3. Qué tenés que ver en el reporte
+- [ ] Arriba, el resumen: **0 crítica · 5 alta · 2 media · 1 baja · 0 info · 8 total**
+      (las cajas con 0 se ven apagadas; las otras son links a su sección).
+- [ ] Un índice: Alta (inyección SQL 2, secretos hardcodeados 2, XSS 1) · Media (XSS 1,
+      código de depuración activo 1) · Baja (CSRF 1).
+- [ ] Las secciones van **Alta → Media → Baja**, y dentro, por categoría.
+- [ ] Cada tarjeta muestra: severidad (etiqueta de color), `archivo:línea`, categoría,
+      estado (`nuevo`), regla, "+N reglas más detectaron lo mismo" (se despliega con un click),
+      el mensaje de Semgrep y el código con las **líneas del bug resaltadas en rojo**.
+- [ ] Desconectá internet y recargá (F5): se ve igual (no usa nada de afuera).
+
+### Cómo está hecho (para revisar)
+- Un solo `.html` con el CSS adentro. **Sin JavaScript** y sin CDN, fuentes ni imágenes externas.
+- Todo texto que sale del repo escaneado (código, mensajes, nombres de archivo) se **escapa**:
+  un repo malicioso con `<script>` en el código no puede ejecutar nada en tu navegador (hay test).
+- El reporte se arma desde la **base**, no del escaneo: así va a mostrar el `estado` y la
+  `nota_ia` cuando existan (Fases 3 y 4). Ya están preparados en la tarjeta.
+- `reportes/` está en `.gitignore` (tiene código y secretos de repos ajenos).
+
+---
+
 ## Dudas / pendientes anotados
 
 - **OneDrive:** el SPEC recomienda que runa viva fuera de OneDrive. Hoy está en
@@ -147,6 +189,10 @@ Semgrep disparó 16 reglas -> 8 hallazgos (deduplicados por archivo + líneas). 
 - **Archivos ignorados por git:** si la carpeta escaneada es un repo git, Semgrep respeta su
   `.gitignore` (no escanea lo ignorado). Para repos bajados con "Git Exposed" está bien;
   si hiciera falta, se puede sumar `--no-git-ignore`.
+- **Subcomando `reporte`:** `runa reporte` genera el reporte. Si alguna vez querés escanear
+  una carpeta que se llame literalmente "reporte", usá `.\runa.bat .\reporte`.
+- **El test de punta a punta** (`RUNA_TEST_SEMGREP=1`) usa una base temporal, pero deja
+  el reporte en `reportes\runa-objetivo-vulnerable.html` (lo pisa; está ignorado por git).
 - **ids y repos con el mismo nombre:** el id usa el nombre de la carpeta. Dos repos distintos
   con la misma carpeta (ej. dos "app") compartirían ids. Se puede pasar `--origen nombre` para
   diferenciarlos.

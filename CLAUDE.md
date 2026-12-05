@@ -53,14 +53,20 @@ $env:PYTHONUTF8=1
 .\.venv\Scripts\semgrep.exe scan --config p/default --config p/secrets --config p/nodejsscan --metrics=off objetivo-vulnerable
 
 # Escanear una carpeta y guardar los hallazgos en datos\runa.db (Fase 1)
-.\runa.bat objetivo-vulnerable     # = .venv python -m runa <carpeta> [--base x.db] [--origen nombre]
+.\runa.bat objetivo-vulnerable     # = .venv python -m runa <carpeta> [--base x.db] [--origen nombre] [--abrir]
+                                   # también deja armado reportes\runa-<repo>.html
+
+# Regenerar el reporte HTML desde la base y abrirlo (Fase 2)
+.\runa.bat reporte [--repo objetivo-vulnerable] [--no-abrir] [--salida x.html]
 
 # Tests (sin red). Con $env:RUNA_TEST_SEMGREP=1 corre también el de punta a punta (usa red)
 .\.venv\Scripts\python.exe -X utf8 -m unittest discover -s tests -t . -v
 ```
 
 Módulos (`runa/`): `config.py` (rutas, packs de reglas) · `escaneo.py` (corre Semgrep) ·
-`hallazgos.py` (parser + deduplicado, lógica pura) · `base.py` (SQLite) · `__main__.py` (CLI).
+`hallazgos.py` (parser + deduplicado, lógica pura) · `base.py` (SQLite) · `reporte.py` (HTML, lógica pura) · `__main__.py` (CLI).
+El reporte HTML: un solo archivo, CSS adentro, **sin JS ni recursos externos**, y **todo texto del
+repo escaneado se escapa** (`reporte._e`): el código ajeno nunca se ejecuta en el reporte.
 `runa.bat` tiene que quedar en **ASCII puro** (cmd rompe con acentos o rayas largas).
 
 Recrear el entorno desde cero:
