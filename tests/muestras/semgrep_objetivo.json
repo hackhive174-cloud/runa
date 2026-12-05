@@ -1,0 +1,353 @@
+{
+ "results": [
+  {
+   "check_id": "python.django.security.injection.sql.sql-injection-using-db-cursor-execute.sql-injection-db-cursor-execute",
+   "path": "app.py",
+   "start": {
+    "line": 16
+   },
+   "end": {
+    "line": 19
+   },
+   "extra": {
+    "severity": "WARNING",
+    "message": "User-controlled data from a request is passed to 'execute()'. This could lead to a SQL injection and therefore protected information could be leaked. Instead, use django's QuerySets, which are built with query parameterization and therefore not vulnerable to sql injection. For example, you could use `Entry.objects.filter(date=2006)`.",
+    "metadata": {
+     "cwe": [
+      "CWE-89: Improper Neutralization of Special Elements used in an SQL Command ('SQL Injection')"
+     ],
+     "vulnerability_class": [
+      "SQL Injection"
+     ]
+    }
+   }
+  },
+  {
+   "check_id": "python.lang.security.audit.formatted-sql-query.formatted-sql-query",
+   "path": "app.py",
+   "start": {
+    "line": 19
+   },
+   "end": {
+    "line": 19
+   },
+   "extra": {
+    "severity": "WARNING",
+    "message": "Detected possible formatted SQL query. Use parameterized queries instead.",
+    "metadata": {
+     "cwe": [
+      "CWE-89: Improper Neutralization of Special Elements used in an SQL Command ('SQL Injection')"
+     ],
+     "vulnerability_class": [
+      "SQL Injection"
+     ]
+    }
+   }
+  },
+  {
+   "check_id": "python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query",
+   "path": "app.py",
+   "start": {
+    "line": 19
+   },
+   "end": {
+    "line": 19
+   },
+   "extra": {
+    "severity": "ERROR",
+    "message": "Avoiding SQL string concatenation: untrusted input concatenated with raw SQL query can result in SQL Injection. In order to execute raw query safely, prepared statement should be used. SQLAlchemy provides TextualSQL to easily used prepared statement with named parameters. For complex SQL composition, use SQL Expression Language or Schema Definition Language. In most cases, SQLAlchemy ORM will be a better option.",
+    "metadata": {
+     "cwe": [
+      "CWE-89: Improper Neutralization of Special Elements used in an SQL Command ('SQL Injection')"
+     ],
+     "vulnerability_class": [
+      "SQL Injection"
+     ]
+    }
+   }
+  },
+  {
+   "check_id": "python.django.security.injection.tainted-sql-string.tainted-sql-string",
+   "path": "app.py",
+   "start": {
+    "line": 19
+   },
+   "end": {
+    "line": 19
+   },
+   "extra": {
+    "severity": "ERROR",
+    "message": "Detected user input used to manually construct a SQL string. This is usually bad practice because manual construction could accidentally result in a SQL injection. An attacker could use a SQL injection to steal or modify contents of the database. Instead, use a parameterized query which is available by default in most database engines. Alternatively, consider using the Django object-relational mappers (ORM) instead of raw SQL queries.",
+    "metadata": {
+     "cwe": [
+      "CWE-915: Improperly Controlled Modification of Dynamically-Determined Object Attributes"
+     ],
+     "vulnerability_class": [
+      "Mass Assignment"
+     ]
+    }
+   }
+  },
+  {
+   "check_id": "python.flask.security.injection.tainted-sql-string.tainted-sql-string",
+   "path": "app.py",
+   "start": {
+    "line": 19
+   },
+   "end": {
+    "line": 19
+   },
+   "extra": {
+    "severity": "ERROR",
+    "message": "Detected user input used to manually construct a SQL string. This is usually bad practice because manual construction could accidentally result in a SQL injection. An attacker could use a SQL injection to steal or modify contents of the database. Instead, use a parameterized query which is available by default in most database engines. Alternatively, consider using an object-relational mapper (ORM) such as SQLAlchemy which will protect your queries.",
+    "metadata": {
+     "cwe": [
+      "CWE-704: Incorrect Type Conversion or Cast"
+     ],
+     "vulnerability_class": [
+      "Improper Validation"
+     ]
+    }
+   }
+  },
+  {
+   "check_id": "python.flask.security.audit.directly-returned-format-string.directly-returned-format-string",
+   "path": "app.py",
+   "start": {
+    "line": 28
+   },
+   "end": {
+    "line": 28
+   },
+   "extra": {
+    "severity": "WARNING",
+    "message": "Detected Flask route directly returning a formatted string. This is subject to cross-site scripting if user input can reach the string. Consider using the template engine instead and rendering pages with 'render_template()'.",
+    "metadata": {
+     "cwe": [
+      "CWE-79: Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')"
+     ],
+     "vulnerability_class": [
+      "Cross-Site-Scripting (XSS)"
+     ]
+    }
+   }
+  },
+  {
+   "check_id": "python.django.security.injection.raw-html-format.raw-html-format",
+   "path": "app.py",
+   "start": {
+    "line": 28
+   },
+   "end": {
+    "line": 28
+   },
+   "extra": {
+    "severity": "WARNING",
+    "message": "Detected user input flowing into a manually constructed HTML string. You may be accidentally bypassing secure methods of rendering HTML by manually constructing HTML and this could create a cross-site scripting vulnerability, which could let attackers steal sensitive user data. To be sure this is safe, check that the HTML is rendered safely. Otherwise, use templates (`django.shortcuts.render`) which will safely render HTML instead.",
+    "metadata": {
+     "cwe": [
+      "CWE-79: Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')"
+     ],
+     "vulnerability_class": [
+      "Cross-Site-Scripting (XSS)"
+     ]
+    }
+   }
+  },
+  {
+   "check_id": "python.flask.security.injection.raw-html-concat.raw-html-format",
+   "path": "app.py",
+   "start": {
+    "line": 28
+   },
+   "end": {
+    "line": 28
+   },
+   "extra": {
+    "severity": "WARNING",
+    "message": "Detected user input flowing into a manually constructed HTML string. You may be accidentally bypassing secure methods of rendering HTML by manually constructing HTML and this could create a cross-site scripting vulnerability, which could let attackers steal sensitive user data. To be sure this is safe, check that the HTML is rendered safely. Otherwise, use templates (`flask.render_template`) which will safely render HTML instead.",
+    "metadata": {
+     "cwe": [
+      "CWE-79: Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')"
+     ],
+     "vulnerability_class": [
+      "Cross-Site-Scripting (XSS)"
+     ]
+    }
+   }
+  },
+  {
+   "check_id": "python.flask.security.audit.debug-enabled.debug-enabled",
+   "path": "app.py",
+   "start": {
+    "line": 32
+   },
+   "end": {
+    "line": 32
+   },
+   "extra": {
+    "severity": "WARNING",
+    "message": "Detected Flask app with debug=True. Do not deploy to production with this flag enabled as it will leak sensitive information. Instead, consider using Flask configuration variables or setting 'debug' using system environment variables.",
+    "metadata": {
+     "cwe": [
+      "CWE-489: Active Debug Code"
+     ],
+     "vulnerability_class": [
+      "Active Debug Code"
+     ]
+    }
+   }
+  },
+  {
+   "check_id": "generic.secrets.security.detected-aws-access-key-id-value.detected-aws-access-key-id-value",
+   "path": "config.py",
+   "start": {
+    "line": 6
+   },
+   "end": {
+    "line": 6
+   },
+   "extra": {
+    "severity": "ERROR",
+    "message": "AWS Access Key ID Value detected. This is a sensitive credential and should not be hardcoded here. Instead, read this value from an environment variable or keep it in a separate, private file.",
+    "metadata": {
+     "cwe": [
+      "CWE-798: Use of Hard-coded Credentials"
+     ],
+     "vulnerability_class": [
+      "Hard-coded Secrets"
+     ]
+    }
+   }
+  },
+  {
+   "check_id": "python.flask.security.audit.hardcoded-config.avoid_hardcoded_config_SECRET_KEY",
+   "path": "config.py",
+   "start": {
+    "line": 14
+   },
+   "end": {
+    "line": 14
+   },
+   "extra": {
+    "severity": "ERROR",
+    "message": "Hardcoded variable `SECRET_KEY` detected. Use environment variables or config files instead",
+    "metadata": {
+     "cwe": [
+      "CWE-489: Active Debug Code"
+     ],
+     "vulnerability_class": [
+      "Active Debug Code"
+     ]
+    }
+   }
+  },
+  {
+   "check_id": "javascript.express.security.audit.express-check-csurf-middleware-usage.express-check-csurf-middleware-usage",
+   "path": "server.js",
+   "start": {
+    "line": 8
+   },
+   "end": {
+    "line": 8
+   },
+   "extra": {
+    "severity": "INFO",
+    "message": "A CSRF middleware was not detected in your express application. Ensure you are either using one such as `csurf` or `csrf` (see rule references) and/or you are properly doing CSRF validation in your routes with a token or cookies.",
+    "metadata": {
+     "cwe": [
+      "CWE-352: Cross-Site Request Forgery (CSRF)"
+     ],
+     "vulnerability_class": [
+      "Cross-Site Request Forgery (CSRF)"
+     ]
+    }
+   }
+  },
+  {
+   "check_id": "ajinabraham.njsscan.database.sql_injection.node_sqli_injection",
+   "path": "server.js",
+   "start": {
+    "line": 13
+   },
+   "end": {
+    "line": 16
+   },
+   "extra": {
+    "severity": "ERROR",
+    "message": "Untrusted input concatinated with raw SQL query can result in SQL Injection.",
+    "metadata": {
+     "cwe": "cwe-89",
+     "vulnerability_class": [
+      "Other"
+     ]
+    }
+   }
+  },
+  {
+   "check_id": "ajinabraham.njsscan.xss.xss_node.express_xss",
+   "path": "server.js",
+   "start": {
+    "line": 21
+   },
+   "end": {
+    "line": 22
+   },
+   "extra": {
+    "severity": "ERROR",
+    "message": "Untrusted User Input in Response will result in Reflected Cross Site Scripting Vulnerability.",
+    "metadata": {
+     "cwe": "cwe-79",
+     "vulnerability_class": [
+      "Other"
+     ]
+    }
+   }
+  },
+  {
+   "check_id": "javascript.express.security.injection.raw-html-format.raw-html-format",
+   "path": "server.js",
+   "start": {
+    "line": 22
+   },
+   "end": {
+    "line": 22
+   },
+   "extra": {
+    "severity": "WARNING",
+    "message": "User data flows into the host portion of this manually-constructed HTML. This can introduce a Cross-Site-Scripting (XSS) vulnerability if this comes from user-provided input. Consider using a sanitization library such as DOMPurify to sanitize the HTML within.",
+    "metadata": {
+     "cwe": [
+      "CWE-79: Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')"
+     ],
+     "vulnerability_class": [
+      "Cross-Site-Scripting (XSS)"
+     ]
+    }
+   }
+  },
+  {
+   "check_id": "javascript.express.security.audit.xss.direct-response-write.direct-response-write",
+   "path": "server.js",
+   "start": {
+    "line": 22
+   },
+   "end": {
+    "line": 22
+   },
+   "extra": {
+    "severity": "WARNING",
+    "message": "Detected directly writing to a Response object from user-defined input. This bypasses any HTML escaping and may expose your application to a Cross-Site-scripting (XSS) vulnerability. Instead, use 'resp.render()' to render safely escaped HTML.",
+    "metadata": {
+     "cwe": [
+      "CWE-79: Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')"
+     ],
+     "vulnerability_class": [
+      "Cross-Site-Scripting (XSS)"
+     ]
+    }
+   }
+  }
+ ],
+ "errors": []
+}

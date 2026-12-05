@@ -1,5 +1,5 @@
 """Tests del parser/deduplicador (runa/hallazgos.py). Sin red: usan una salida real
-de Semgrep guardada en tests/datos/semgrep_objetivo.json (16 disparos sobre objetivo-vulnerable/).
+de Semgrep guardada en tests/muestras/semgrep_objetivo.json (16 disparos sobre objetivo-vulnerable/).
 """
 
 import json
@@ -14,7 +14,7 @@ CAMPOS_PROTOCOLO = ["id", "archivo", "linea", "regla", "severidad", "categoria",
 
 
 def cargar_salida():
-    with open(RAIZ / "tests" / "datos" / "semgrep_objetivo.json", encoding="utf-8") as f:
+    with open(RAIZ / "tests" / "muestras" / "semgrep_objetivo.json", encoding="utf-8") as f:
         return json.load(f)
 
 
