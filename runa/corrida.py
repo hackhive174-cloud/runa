@@ -18,7 +18,7 @@ import shutil
 import time
 from pathlib import Path
 
-from runa import base, escaneo, hallazgos, reporte, trabajos
+from runa import base, escaneo, hallazgos, ia, reporte, trabajos
 from runa.config import RAIZ
 
 CARPETA_REPOS = RAIZ / "repos"   # en .gitignore: código de terceros, nunca a git
@@ -75,7 +75,8 @@ def clonar_o_actualizar(ctx, owner, repo, carpeta_repos=None, url_base=URL_GITHU
 def escanear_y_guardar(ctx, carpeta, ruta_base=None):
     """Lo mismo que `runa <carpeta>`: Semgrep -> runa.db -> reporte. Devuelve un resumen."""
     origen = escaneo.origen_de(carpeta)
-    ctx.log(f"Semgrep sobre {origen} (puede tardar varios minutos en repos grandes)...")
+    ctx.log(f"Semgrep sobre {origen} (puede tardar varios minutos en repos grandes; "
+            "saltea ejemplos, docs y tests)...")
     # Semgrep no escribe nada mientras trabaja: el latido avisa cada minuto que sigue vivo
     with ctx.latido(f"Semgrep sobre {origen}"):
         salida = escaneo.correr_semgrep(carpeta, al_lanzar=ctx.registrar)
@@ -92,8 +93,28 @@ def escanear_y_guardar(ctx, carpeta, ruta_base=None):
     return {"origen": origen, "hallazgos": len(lista), "nuevos": nuevos, "reporte": ruta}
 
 
-def correr(ctx, repos, ruta_base=None, carpeta_repos=None, url_base=URL_GITHUB):
-    """El trabajo del botón Run. `repos` = [(owner, repo), ...]. Devuelve {clave: resumen o error}."""
+def revisar_repo(ctx, carpeta, ruta_base=None):
+    """Después de escanear: la skill revisar-hallazgos (claude -p, suscripción) sobre los 'nuevo'
+    de ESE repo. Devuelve cuántos había para revisar (0 = no lanzó la IA)."""
+    conexion = base.conectar(ruta_base)
+    try:
+        pendientes = len(base.listar(conexion, carpeta.name, ["nuevo"]))
+    finally:
+        conexion.close()
+    if not pendientes:
+        ctx.log(f"{carpeta.name}: no hay hallazgos 'nuevo' para revisar con IA.")
+        return 0
+    ctx.log(f"Revisar con IA: {pendientes} nuevo(s) de {carpeta.name}...")
+    ia.revisar(ctx, repo=carpeta.name, carpetas=[str(carpeta)], ruta_base=ruta_base)
+    return pendientes
+
+
+def correr(ctx, repos, ruta_base=None, carpeta_repos=None, url_base=URL_GITHUB, revisar=False):
+    """El trabajo del botón Run. `repos` = [(owner, repo), ...]. Devuelve {clave: resumen o error}.
+
+    `revisar=True`: de a un repo, apenas termina de escanearlo lo revisa con IA (antes de pasar
+    al siguiente), así lo primero ya queda revisado aunque el Run sea largo.
+    """
     resultados = {}
     total = len(repos)
     for i, (owner, repo) in enumerate(repos, start=1):
@@ -106,9 +127,13 @@ def correr(ctx, repos, ruta_base=None, carpeta_repos=None, url_base=URL_GITHUB):
             carpeta = clonar_o_actualizar(ctx, owner, repo, carpeta_repos, url_base)
             ctx.chequear()
             resultados[clave] = escanear_y_guardar(ctx, carpeta, ruta_base)
-        except (ErrorCorrida, escaneo.ErrorEscaneo) as error:
+            if revisar:
+                ctx.chequear()
+                ctx.progreso(i - 1, total, f"repo {i} de {total}: {clave} (revisando con IA)")
+                resultados[clave]["revisados"] = revisar_repo(ctx, carpeta, ruta_base)
+        except (ErrorCorrida, escaneo.ErrorEscaneo, ia.ErrorIA) as error:
             ctx.log(f"ERROR en {clave}: {error}")
-            resultados[clave] = {"error": str(error)}
+            resultados[clave] = dict(resultados.get(clave) or {}, error=str(error))
         resultados[clave]["segundos"] = round(time.monotonic() - inicio)
     ctx.progreso(total, total, "terminado")
     ctx.log(resumen(resultados))
@@ -121,8 +146,10 @@ def resumen(resultados):
     lineas = [f"Terminado: {ok} de {len(resultados)} repos escaneados."]
     for clave, r in resultados.items():
         tiempo = f"{r.get('segundos', 0) // 60} min {r.get('segundos', 0) % 60:02d} s"
+        ia_txt = f", {r['revisados']} revisados con IA" if r.get("revisados") else ""
         if "error" in r:
-            lineas.append(f"  ✗ {clave}: ERROR ({tiempo})")
+            escaneado = f"{r['hallazgos']} hallazgos, " if "hallazgos" in r else ""
+            lineas.append(f"  ✗ {clave}: {escaneado}ERROR ({tiempo})")
         else:
-            lineas.append(f"  ✓ {clave}: {r['hallazgos']} hallazgos, {r['nuevos']} nuevos ({tiempo})")
+            lineas.append(f"  ✓ {clave}: {r['hallazgos']} hallazgos, {r['nuevos']} nuevos{ia_txt} ({tiempo})")
     return "\n".join(lineas)

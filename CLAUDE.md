@@ -60,7 +60,8 @@ $env:PYTHONUTF8=1
 .\.venv\Scripts\semgrep.exe scan --config p/default --config p/secrets --config p/nodejsscan --metrics=off objetivo-vulnerable
 
 # Escanear una carpeta y guardar los hallazgos en datos\runa.db (Fase 1)
-.\runa.bat objetivo-vulnerable     # = .venv python -m runa <carpeta> [--base x.db] [--origen nombre] [--abrir]
+.\runa.bat objetivo-vulnerable     # = .venv python -m runa <carpeta> [--base x.db] [--origen nombre] [--abrir] [--todo]
+                                   # por defecto saltea examples/docs/tests/fixtures/*.md (config.EXCLUIR_RUIDO); --todo no
                                    # también deja armado reportes\runa-<repo>.html
 
 # Regenerar el reporte HTML desde la base y abrirlo (Fase 2/3)

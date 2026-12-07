@@ -12,6 +12,12 @@ RUTA_BASE = RAIZ / "datos" / "runa.db"
 # en objetivo-vulnerable/ (ver PRUEBAS.md, Fase 0): con p/default solo NO alcanza.
 REGLAS = ["p/default", "p/secrets", "p/nodejsscan"]
 
+# Carpetas/archivos que Semgrep NO escanea por defecto (--exclude, a cualquier profundidad):
+# ejemplos, documentación y tests casi nunca pagan en bug bounty (ej. better-auth los deja fuera
+# de scope) y suman muchísimo tiempo y ruido. `runa <carpeta> --todo` escanea todo igual.
+EXCLUIR_RUIDO = ("examples", "example", "docs", "test", "tests", "__tests__", "e2e",
+                 "fixtures", "__fixtures__", "*.md", "*.mdx")
+
 # Rangos de más de estas líneas no se agrupan con otros hallazgos
 # (ver hallazgos.agrupar): un rango gigante "se comería" bugs distintos.
 MAX_LINEAS_PARA_AGRUPAR = 10

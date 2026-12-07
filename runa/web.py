@@ -305,6 +305,9 @@ def _panel_trabajo():
 
 # ---------------------------------------------------------------- pestaña Scope + Run (6b)
 
+# Más repos que esto en un Run pide confirmación (Run largo y hallazgos mezclados)
+MAX_REPOS_SIN_AVISO = 3
+
 COLUMNAS_REPOS = [
     {"name": "clave", "label": "Repo", "field": "clave", "sortable": True, "align": "left"},
     {"name": "programas", "label": "Programa", "field": "programas", "sortable": True, "align": "left"},
@@ -326,6 +329,7 @@ COLUMNAS_SCOPE = [
 
 def _pestana_scope():
     pendientes = []   # CSV subidos que todavía no se guardaron: {archivo, filas, campo}
+    opciones_run = {"revisar": False}   # sobrevive a que se redibuje la tabla de repos
 
     # --- 1. Subir CSV
     ui.label("1. Subí uno o varios CSV de scope de HackerOne").classes("text-lg font-medium")
@@ -412,6 +416,15 @@ def _pestana_scope():
             with ui.row().classes("items-center gap-3"):
                 ui.button("Run", icon="play_arrow", on_click=lambda: run(tabla.selected)).mark("run")
                 ui.label().bind_text_from(tabla, "selected", lambda s: f"{len(s)} tildado(s)").classes("text-sm")
+                # Flujo de a un repo: escanear y revisar con IA cada uno antes de pasar al siguiente
+                casilla = ui.checkbox("Revisar con IA después de cada repo").bind_value(opciones_run, "revisar") \
+                    .mark("run-revisar")
+                if not ia.ruta_claude():
+                    casilla.disable()
+                    opciones_run["revisar"] = False
+                    ui.label(f"(IA: {ia.MENSAJE_SIN_CLAUDE})").classes("text-xs text-orange-8")
+            ui.label("Semgrep saltea ejemplos, docs y tests (casi nunca pagan). Recomendado: de a 1-3 repos.") \
+                .classes("text-xs text-gray-500")
 
     def borrar(programa):
         conexion = base.conectar(_RUTA_BASE)
@@ -427,10 +440,27 @@ def _pestana_scope():
             ui.notify("Tildá al menos un repo.", type="warning")
             return
         repos = [(r["owner"], r["repo"]) for r in seleccion]
-        nombre = f"Run: {len(repos)} repo(s)"
+        if len(repos) > MAX_REPOS_SIN_AVISO:
+            # Muchos repos juntos = horas de Run y miles de hallazgos mezclados: se confirma
+            with ui.dialog() as dialogo, ui.card():
+                ui.label(f"¿Correr {len(repos)} repos de una vez?").classes("text-lg font-medium")
+                ui.label("Puede tardar horas (repos grandes como next.js tardan 15+ min cada uno) y mezcla "
+                         f"muchos hallazgos. Recomendado: de a {MAX_REPOS_SIN_AVISO} o menos, y revisar con IA "
+                         "cada uno.").classes("text-sm")
+                with ui.row().classes("w-full justify-end"):
+                    ui.button("Volver", on_click=dialogo.close).props("flat")
+                    ui.button("Correr igual", color="orange",
+                              on_click=lambda: (dialogo.close(), lanzar_run(repos))).mark("run-igual")
+            dialogo.open()
+            return
+        lanzar_run(repos)
+
+    def lanzar_run(repos):
+        revisar = bool(opciones_run["revisar"])
+        nombre = f"Run: {len(repos)} repo(s)" + (" + IA" if revisar else "")
         ruta_base = _RUTA_BASE
         try:
-            trabajos.GESTOR.lanzar(nombre, lambda ctx: corrida.correr(ctx, repos, ruta_base))
+            trabajos.GESTOR.lanzar(nombre, lambda ctx: corrida.correr(ctx, repos, ruta_base, revisar=revisar))
         except trabajos.Ocupado as error:
             ui.notify(str(error), type="warning")
             return

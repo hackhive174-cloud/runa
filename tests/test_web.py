@@ -135,15 +135,29 @@ class TestWeb(ConAssistantTemporal, unittest.IsolatedAsyncioTestCase):
 
             # Run con uno tildado (corrida falsa: sin red ni git)
             llamadas = []
-            def falso(ctx, repos, ruta_base):
-                llamadas.append((repos, ruta_base))
+            def falso(ctx, repos, ruta_base, revisar=False):
+                llamadas.append((repos, ruta_base, revisar))
                 ctx.log("corrida falsa")
             tabla.selected = [r for r in tabla.rows if r["clave"] == "vercel/ms"]
             with mock.patch.object(corrida, "correr", falso):
                 user.find(marker="run").click()
                 trabajos.GESTOR.actual.esperar(10)
-            self.assertEqual(llamadas, [([("vercel", "ms")], self.ruta_base)])
+            self.assertEqual(llamadas, [([("vercel", "ms")], self.ruta_base, False)])
             self.assertEqual(trabajos.GESTOR.actual.estado, trabajos.TERMINADO)
+
+            # Más de 3 tildados: pide confirmación; con "Revisar con IA después de cada repo"
+            llamadas.clear()
+            tabla.selected = tabla.rows[:4]
+            user.find(marker="run-revisar").elements.pop().value = True
+            with mock.patch.object(corrida, "correr", falso):
+                user.find(marker="run").click()
+                await user.should_see("¿Correr 4 repos de una vez?")
+                self.assertEqual(llamadas, [])                     # todavía no lanzó nada
+                user.find(marker="run-igual").click()
+                await user.should_see("Run: 4 repo(s) + IA arrancó", retries=20)
+                trabajos.GESTOR.actual.esperar(10)
+            self.assertEqual(len(llamadas[0][0]), 4)
+            self.assertTrue(llamadas[0][2])
 
         conexion = base.conectar(self.ruta_base)
         try:

@@ -649,6 +649,28 @@ vercel descartados por la org: los 6 "FUERA DE ALCANCE" que hay son de better-au
       un minuto, y el resumen al final.
 - [ ] Recomendado: correr de a 1–3 repos y revisar con IA cada uno antes de seguir.
 
+## Extra — Run de a un repo con IA + Semgrep sin ruido
+
+- **Casilla "Revisar con IA después de cada repo"** (Scope + Run, al lado de Run). Por cada repo:
+  clona, escanea y enseguida corre la revisión con IA sobre los "nuevo" de **ese** repo. Después
+  pasa al siguiente: lo primero ya queda revisado aunque el Run sea largo.
+  - Si la IA falla en un repo, lo escaneado queda guardado y el Run sigue con el siguiente.
+  - El resumen final dice "N revisados con IA".
+  - Sin `claude` en el PATH, la casilla queda gris.
+- **Más de 3 repos tildados → confirmación** ("¿Correr N repos de una vez?"), con "Volver" o "Correr igual".
+- **Semgrep saltea ruido:** `examples`, `example`, `docs`, `test`, `tests`, `__tests__`, `e2e`,
+  `fixtures`, `__fixtures__`, `*.md` y `*.mdx`, a cualquier profundidad (`config.EXCLUIR_RUIDO`).
+  - Vale para el Run y para `runa <carpeta>`.
+  - `.\\runa.bat <carpeta> --todo` escanea todo igual.
+  - Los hallazgos viejos de esas carpetas que ya están en la base no se borran solos: usá Limpiar.
+
+- [ ] Tests: `OK (skipped=1)`, 155 tests.
+- [ ] Scope + Run → tildar `vercel/ms` + la casilla → Run → en el log aparecen Semgrep, después
+      `Revisar con IA: N nuevo(s) de vercel__ms...` y los pasos de la IA, y al final `✓ vercel/ms: ...
+      N revisados con IA`.
+- [ ] Tildar 4 repos → Run → aparece la confirmación.
+- [ ] Re-escanear better-auth → muchos menos hallazgos que los 249 de antes y más rápido.
+
 ---
 
 ## Dudas / pendientes anotados

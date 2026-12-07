@@ -10,7 +10,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from runa.config import REGLAS
+from runa.config import EXCLUIR_RUIDO, REGLAS
 
 
 class ErrorEscaneo(Exception):
@@ -28,22 +28,31 @@ def ruta_semgrep():
     raise ErrorEscaneo("No encuentro semgrep. ¿Activaste el .venv e instalaste requirements.txt?")
 
 
-def correr_semgrep(carpeta, reglas=None, al_lanzar=None):
+def armar_comando(semgrep, reglas=None, excluir=None):
+    """La línea de comando de Semgrep. `excluir`: None = EXCLUIR_RUIDO; () = no excluir nada."""
+    comando = [semgrep, "scan", "--json", "--quiet", "--metrics=off"]
+    for regla in reglas or REGLAS:
+        comando += ["--config", regla]
+    for patron in EXCLUIR_RUIDO if excluir is None else excluir:
+        comando.append(f"--exclude={patron}")
+    comando.append(".")
+    return comando
+
+
+def correr_semgrep(carpeta, reglas=None, al_lanzar=None, excluir=None):
     """Escanea `carpeta` y devuelve el dict del JSON de Semgrep.
 
     Se corre CON la carpeta como directorio actual y objetivo ".", así las rutas de
     los hallazgos salen relativas a la carpeta escaneada (app.py, src/x.js...).
     `al_lanzar(proceso)`: opcional, recibe el proceso de Semgrep apenas arranca
     (la web lo usa para poder matarlo con el botón Cancelar).
+    `excluir`: patrones --exclude (None = config.EXCLUIR_RUIDO: ejemplos, docs, tests...; () = nada).
     """
     carpeta = Path(carpeta).resolve()
     if not carpeta.is_dir():
         raise ErrorEscaneo(f"No existe la carpeta: {carpeta}")
 
-    comando = [ruta_semgrep(), "scan", "--json", "--quiet", "--metrics=off"]
-    for regla in reglas or REGLAS:
-        comando += ["--config", regla]
-    comando.append(".")
+    comando = armar_comando(ruta_semgrep(), reglas, excluir)
 
     # En Windows, sin UTF-8 Semgrep puede romperse con acentos (ver PRUEBAS.md, Fase 0)
     entorno = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8")

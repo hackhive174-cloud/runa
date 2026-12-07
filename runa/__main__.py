@@ -18,6 +18,7 @@ import sys
 import webbrowser
 
 from runa import base, contexto, escaneo, exportar, hallazgos, reporte, scope_h1
+from runa.config import EXCLUIR_RUIDO
 
 SUBCOMANDOS = ("listar", "marcar", "reporte", "contexto", "aplicar", "exportar", "web", "borrar")
 
@@ -55,12 +56,17 @@ def comando_escanear(argumentos):
     parser.add_argument("--origen", help="nombre para origen_repo (por defecto: carpeta@commit)")
     parser.add_argument("--abrir", action="store_true", help="abrir el reporte al terminar")
     parser.add_argument("--ocultar-fp", action="store_true", help="el reporte sin falsos positivos")
+    parser.add_argument("--todo", action="store_true",
+                        help="escanear también ejemplos, docs y tests (por defecto se saltean: "
+                             + ", ".join(EXCLUIR_RUIDO) + ")")
     args = parser.parse_args(argumentos)
 
     origen = args.origen or escaneo.origen_de(args.carpeta)
     print(f"runa: escaneando {args.carpeta} ({origen}) con Semgrep... (puede tardar)")
+    if not args.todo:
+        print("  (salteando ejemplos, docs y tests; usá --todo para escanear todo)")
     try:
-        salida = escaneo.correr_semgrep(args.carpeta)
+        salida = escaneo.correr_semgrep(args.carpeta, excluir=() if args.todo else None)
     except escaneo.ErrorEscaneo as error:
         print(f"ERROR: {error}", file=sys.stderr)
         return 2

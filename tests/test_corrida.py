@@ -159,3 +159,46 @@ class TestLatido(unittest.TestCase):
         n = log.count("sigue trabajando")
         time.sleep(0.5)                                   # terminado el paso, deja de latir
         self.assertEqual(t.texto_log().count("sigue trabajando"), n)
+
+
+class TestRunConIA(TestCorrida):
+    """Run + Revisar con IA de a un repo (la IA es falsa: nunca corre claude)."""
+
+    def test_revisa_cada_repo_despues_de_escanearlo(self):
+        from runa import ia
+        llamadas = []
+        def revisar_falso(ctx, repo=None, severidades=None, carpetas=(), ruta_base=None):
+            llamadas.append((repo, carpetas, ruta_base))
+        with mock.patch.object(escaneo, "correr_semgrep", return_value=cargar_salida()), \
+                mock.patch.object(reporte, "CARPETA_REPORTES", self.tmp / "reportes"), \
+                mock.patch.object(ia, "revisar", revisar_falso):
+            t = self.correr(lambda ctx: corrida.correr(ctx, [("acme", "demo")], self.ruta_base,
+                                                       self.repos, self.url_base, revisar=True))
+        self.assertEqual(t.estado, trabajos.TERMINADO, t.texto_log())
+        self.assertEqual(llamadas, [("acme__demo", [str(self.repos / "acme__demo")], self.ruta_base)])
+        self.assertIn("8 revisados con IA", t.texto_log())
+
+    def test_si_la_ia_falla_sigue_con_el_siguiente(self):
+        from runa import ia
+        def revisar_roto(ctx, **kw):
+            raise ia.ErrorIA("sin suscripción")
+        with mock.patch.object(escaneo, "correr_semgrep", return_value=cargar_salida()), \
+                mock.patch.object(reporte, "CARPETA_REPORTES", self.tmp / "reportes"), \
+                mock.patch.object(ia, "revisar", revisar_roto):
+            t = self.correr(lambda ctx: corrida.correr(ctx, [("acme", "demo"), ("acme", "no-existe")],
+                                                       self.ruta_base, self.repos, self.url_base, revisar=True))
+        self.assertEqual(t.estado, trabajos.TERMINADO, t.texto_log())
+        self.assertIn("ERROR en acme/demo: sin suscripción", t.texto_log())
+        self.assertIn("✗ acme/demo: 8 hallazgos, ERROR", t.texto_log())   # lo escaneado quedó
+        self.assertIn("error", t.resultado["acme/no-existe"])
+
+
+class TestExcluirRuido(unittest.TestCase):
+
+    def test_por_defecto_saltea_ejemplos_docs_y_tests(self):
+        cmd = escaneo.armar_comando("semgrep")
+        for patron in ("--exclude=examples", "--exclude=docs", "--exclude=tests", "--exclude=*.md"):
+            self.assertIn(patron, cmd)
+        self.assertEqual(cmd[-1], ".")
+        self.assertIn("--metrics=off", cmd)
+        self.assertFalse([c for c in escaneo.armar_comando("semgrep", excluir=()) if c.startswith("--exclude")])
