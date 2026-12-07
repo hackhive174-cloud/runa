@@ -545,7 +545,8 @@ tienen `scope\<P>.scope.json` en el bug-bounty-assistant, porque sin scope el as
 nada. Opcionalmente tildás "rehacer los que ya tienen report.md". Al apretar **Generar reporte**, un
 solo trabajo en segundo plano:
 1. **Exporta** con la misma función de la Fase 5 (`runa exportar`): los confirmados en scope pasan a
-   `findings\<P>una-<id>\` (finding.json + codigo.txt). El log dice cuántos y cuáles se saltearon y por qué.
+   `findings\<P>
+una-<id>\` (finding.json + codigo.txt). El log dice cuántos y cuáles se saltearon y por qué.
 2. **Redacta**: corre la skill `report-builder` del assistant, que escribe un `report.md` por hallazgo
    (título, CVSS/CWE, resumen, pasos, PoC, impacto, remediación). Aparece solo en la lista de abajo
    con la etiqueta verde "report.md listo"; click → pestaña report.md.
@@ -564,7 +565,8 @@ Los `report.md` que ya existen **no se pisan** (pueden tener cambios tuyos), sal
 
 Prueba real hecha (tu suscripción, modelo haiku, en una copia temporal del assistant con un finding
 falso): `/report-builder` aparece en los comandos y `apiKeySource: none`. Escribió
-`runa-abc123eport.md` y lo marcó INCOMPLETO por falta de PoC dinámica. Write en `findings\prueba\otro.md`
+`runa-abc123
+eport.md` y lo marcó INCOMPLETO por falta de PoC dinámica. Write en `findings\prueba\otro.md`
 y en `runa-abc123\extra.md` fueron **negados**. Tu `findings\` real no se tocó.
 
 ### 1. Tests automáticos
@@ -583,7 +585,8 @@ y en `runa-abc123\extra.md` fueron **negados**. Tu `findings\` real no se tocó.
 Necesitás un hallazgo **confirmado** de un repo que esté en `in_scope_source_code` del
 `scope\<P>.scope.json` del assistant (ej.: confirmados de `ms` y un scope de vercel en el assistant).
 ```powershell
-.una.bat web
+.
+una.bat web
 ```
 - [ ] Mis reportes → Programa → **Generar reporte** → en el log aparecen, en orden:
       - `Exportados a findings/P: N`;
@@ -594,6 +597,26 @@ Necesitás un hallazgo **confirmado** de un repo que esté en `in_scope_source_c
 - [ ] El hallazgo pasa a "report.md listo" sin recargar; al abrirlo se ve el borrador.
 - [ ] Apretar de nuevo sin "rehacer" → "Todos ya tienen report.md" (no gasta IA).
 - [ ] Revisar el borrador antes de mandarlo: **runa ni el assistant envían nada a HackerOne**.
+
+---
+
+## Extra — Limpiar el historial de hallazgos
+
+Al terminar de analizar, se borra lo que ya no querés ver en la base:
+- **Web:** en la pestaña Hallazgos, el botón rojo **Limpiar** borra **lo que muestra el filtro actual**.
+  - Sin filtros, borra todo.
+  - Con Repo = mirador, borra solo mirador.
+  - Con Estado = falso-positivo, borra solo esos.
+  - Antes pide confirmación, dice cuántos son y avisa si hay confirmados (para que generes el reporte antes).
+  - Si hay un trabajo corriendo, no deja borrar.
+- **Consola:** `.una.bat borrar [--repo R] [--estado E] [--severidad S]` solo dice cuántos borraría;
+  con `--si` los borra.
+- **Qué NO se borra:** los programas/scope, los reportes HTML de `reportes\` y lo exportado al
+  bug-bounty-assistant (`findings\`). No se puede deshacer.
+
+- [ ] Tests: `OK (skipped=1)`, 143 tests (nuevos: `test_borrar.py` y uno en `test_web.py`).
+- [ ] Web: filtrar Repo = omarchy → **Limpiar** → el diálogo dice "¿Borrar 65 hallazgo(s)...?" → Borrar →
+      desaparecen y omarchy ya no está en el filtro de Repo.
 
 ---
 

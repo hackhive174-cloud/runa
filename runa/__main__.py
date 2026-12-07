@@ -19,7 +19,7 @@ import webbrowser
 
 from runa import base, contexto, escaneo, exportar, hallazgos, reporte, scope_h1
 
-SUBCOMANDOS = ("listar", "marcar", "reporte", "contexto", "aplicar", "exportar", "web")
+SUBCOMANDOS = ("listar", "marcar", "reporte", "contexto", "aplicar", "exportar", "web", "borrar")
 
 
 def _consola_utf8():
@@ -352,6 +352,37 @@ def comando_reporte(argumentos):
     return 0
 
 
+def comando_borrar(argumentos):
+    """runa borrar [--repo R] [--estado E] [--severidad S] --si : limpia hallazgos de la base."""
+    parser = argparse.ArgumentParser(
+        prog="runa borrar",
+        description="Borra hallazgos de la base (todos, o los que cumplan los filtros). No se puede deshacer. "
+                    "Sin --si solo muestra cuántos borraría.")
+    parser.add_argument("--repo", help="solo este repo (nombre de carpeta)")
+    parser.add_argument("--estado", help="solo estos estados (con coma)")
+    parser.add_argument("--severidad", help="solo estas severidades (con coma)")
+    parser.add_argument("--si", action="store_true", help="confirmar el borrado")
+    parser.add_argument("--base", help="ruta de la base SQLite (por defecto datos/runa.db)")
+    args = parser.parse_args(argumentos)
+    estados, severidades = _lista_de(args.estado), _lista_de(args.severidad)
+    _validar(estados, base.ESTADOS, "estado")
+    _validar(severidades, base.SEVERIDADES, "severidad")
+
+    conexion = base.conectar(args.base)
+    try:
+        ids = [h["id"] for h in base.listar(conexion, args.repo, estados, severidades)]
+        if not ids:
+            print("No hay hallazgos con esos filtros: nada que borrar.")
+            return 0
+        if not args.si:
+            print(f"Borraría {len(ids)} hallazgo(s). Para hacerlo, repetí el comando con --si (no se puede deshacer).")
+            return 0
+        print(f"Borrados {base.borrar_hallazgos(conexion, ids)} hallazgo(s) de la base.")
+        return 0
+    finally:
+        conexion.close()
+
+
 def main(argumentos=None):
     _consola_utf8()
     argumentos = list(sys.argv[1:] if argumentos is None else argumentos)
@@ -361,7 +392,7 @@ def main(argumentos=None):
         comando = {"listar": comando_listar, "marcar": comando_marcar,
                    "reporte": comando_reporte, "contexto": comando_contexto,
                    "aplicar": comando_aplicar, "exportar": comando_exportar,
-                   "web": comando_web}[argumentos[0]]
+                   "web": comando_web, "borrar": comando_borrar}[argumentos[0]]
         return comando(argumentos[1:])
     return comando_escanear(argumentos)
 

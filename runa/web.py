@@ -79,6 +79,8 @@ def _pestana_hallazgos():
         f_sev = ui.select(base.SEVERIDADES, multiple=True, value=[], label="Severidad") \
             .classes("w-72").props("use-chips").mark("filtro")
         ui.button("Recargar", icon="refresh", on_click=lambda: recargar(forzar=True)).props("flat")
+        ui.button("Limpiar", icon="delete_sweep", color="red",
+                  on_click=lambda: limpiar()).props("flat").mark("limpiar")
         # 6c: Revisar con IA (claude -p con la suscripción). Sin claude en el PATH: deshabilitado.
         boton_ia = ui.button("Revisar con IA", icon="psychology",
                              on_click=lambda: revisar_con_ia()).mark("revisar-ia")
@@ -140,6 +142,46 @@ def _pestana_hallazgos():
     tabla.on("rowClick", lambda e: mostrar(e.args[1]["id"]))
     with detalle:
         ui.label("Elegí un hallazgo de la tabla para ver el código y la nota IA.").classes("text-gray-500")
+
+    def limpiar():
+        """Borra de runa.db los hallazgos que muestra el filtro actual (todos, si no hay filtro)."""
+        if trabajos.GESTOR.actual and trabajos.GESTOR.actual.activo:
+            ui.notify("Hay un trabajo corriendo (Run / IA / reporte): esperá a que termine o cancelalo.", type="warning")
+            return
+        filas = filtradas()
+        if not filas:
+            ui.notify("No hay hallazgos con este filtro: nada que limpiar.", type="warning")
+            return
+        filtros = [f"{n}: {v if isinstance(v, str) else ', '.join(v)}"
+                   for n, v in (("Programa", f_programa.value), ("Repo", f_repo.value),
+                                ("Estado", f_estado.value), ("Severidad", f_sev.value))
+                   if v and v != "(todos)"]
+        confirmados = sum(1 for f in filas if f["estado"] == "confirmado")
+        with ui.dialog() as dialogo, ui.card():
+            ui.label(f"¿Borrar {len(filas)} hallazgo(s) de runa.db?").classes("text-lg font-medium")
+            ui.label("Filtro: " + ("; ".join(filtros) if filtros else "ninguno → se borra TODO el historial"))
+            if confirmados:
+                ui.label(f"Ojo: {confirmados} están confirmados. Si los querés reportar, usá antes "
+                         "Generar reporte (Mis reportes).").classes("text-orange-8")
+            ui.label("Se pierden estados y notas de la IA. No se puede deshacer. No se borran los "
+                     "programas, los reportes HTML ni lo exportado al bug-bounty-assistant.").classes("text-sm text-gray-600")
+            with ui.row().classes("w-full justify-end"):
+                ui.button("Cancelar", on_click=dialogo.close).props("flat")
+
+                def confirmar():
+                    conexion = base.conectar(_RUTA_BASE)
+                    try:
+                        n = base.borrar_hallazgos(conexion, [f["id"] for f in filas])
+                    finally:
+                        conexion.close()
+                    dialogo.close()
+                    estado["actual"] = None
+                    detalle.clear()
+                    recargar(forzar=True)
+                    ui.notify(f"Borrados {n} hallazgo(s) de runa.db.")
+
+                ui.button("Borrar", icon="delete", color="red", on_click=confirmar).mark("limpiar-confirmar")
+        dialogo.open()
 
     def revisar_con_ia():
         """Lanza la skill revisar-hallazgos con claude -p sobre los 'nuevo' del filtro actual."""

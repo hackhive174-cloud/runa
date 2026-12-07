@@ -74,6 +74,9 @@ $env:PYTHONUTF8=1
 .\runa.bat contexto [--estado nuevo] [--repo R] [--id X] [--alrededor 20]   # lo que lee la IA
 .\runa.bat aplicar datos\revisiones\revision-AAAAMMDD-HHMM.json             # lo que escribe la IA
 
+# Limpiar el historial de hallazgos (sin --si solo cuenta). En la web: botón Limpiar (borra lo filtrado)
+.una.bat borrar [--repo R] [--estado E,E] [--severidad S,S] --si
+
 # Export (Fase 5): confirmados -> ..\bug-bounty-assistant\findings\<P>\runa-<id>\ (finding.json + codigo.txt)
 .\runa.bat exportar --programa <P> [--repo R] [--assistant ruta]   # exige scope\<P>.scope.json del assistant
 

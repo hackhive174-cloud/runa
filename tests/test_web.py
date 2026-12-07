@@ -70,6 +70,28 @@ class TestWeb(ConAssistantTemporal, unittest.IsolatedAsyncioTestCase):
         self.assertEqual((f["estado"], f["severidad"], f["nota_ia"], f["severidad_ajustada"]),
                          ("confirmado", "crítica", "REAL. desde la web", 1))
 
+    async def test_limpiar_borra_solo_lo_filtrado(self):
+        base.marcar(self.conexion, ID_SQLI_PY, "falso-positivo")
+        async with user_simulation(self.web.raiz) as user:
+            await user.open("/")
+            await user.should_see("8 hallazgo(s)")
+            user.find(marker="filtro").elements.pop().value = []      # por las dudas: sin filtro de severidad
+            estado = next(e for e in user.find(marker="filtro").elements if e.props.get("label") == "Estado")
+            estado.value = ["falso-positivo"]
+            await user.should_see("1 hallazgo(s)")
+            user.find(marker="limpiar").click()
+            await user.should_see("¿Borrar 1 hallazgo(s) de runa.db?")
+            await user.should_see("Filtro: Estado: falso-positivo")
+            user.find(marker="limpiar-confirmar").click()
+            await user.should_see("Borrados 1 hallazgo(s) de runa.db.")
+        conexion = base.conectar(self.ruta_base)
+        try:
+            ids = [h["id"] for h in base.listar(conexion)]
+        finally:
+            conexion.close()
+        self.assertEqual(len(ids), 7)
+        self.assertNotIn(ID_SQLI_PY, ids)
+
     async def test_mis_reportes_lista_lo_exportado(self):
         from runa import exportar
         base.marcar(self.conexion, ID_SQLI_PY, "confirmado")

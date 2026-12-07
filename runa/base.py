@@ -214,6 +214,22 @@ def listar(conexion, origen_repo=None, estados=None, severidades=None):
     return [dict(f) for f in filas]
 
 
+def borrar_hallazgos(conexion, ids):
+    """Borra esos hallazgos de la base (limpiar el historial al terminar de analizar).
+
+    No toca los programas/scope, los reportes HTML ni lo exportado al assistant.
+    Devuelve cuántos borró. No se puede deshacer.
+    """
+    ids = list(dict.fromkeys(ids))
+    borrados = 0
+    with conexion:
+        for i in range(0, len(ids), 500):          # de a tandas: SQLite limita los parámetros
+            tanda = ids[i:i + 500]
+            cursor = conexion.execute(f"DELETE FROM hallazgos WHERE id IN ({', '.join('?' * len(tanda))})", tanda)
+            borrados += cursor.rowcount
+    return borrados
+
+
 def buscar_id(conexion, id_o_prefijo):
     """Encuentra el id completo a partir del id o de su comienzo (ej: '2535' -> '2535744e5026').
 
