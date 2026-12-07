@@ -11,7 +11,7 @@ import json
 from datetime import datetime
 from pathlib import Path
 
-from runa import exportar
+from runa import exportar, scope_h1
 from runa.config import CARPETA_ASSISTANT, RAIZ
 
 CARPETA_REPORTES = RAIZ / "reportes"
@@ -29,15 +29,22 @@ def repos_de(filas):
     return sorted({nombre_repo(f["origen_repo"]) for f in filas})
 
 
-def programas(repos, carpeta_assistant=None):
-    """{programa: [repos]} según los scope del bug-bounty-assistant.
+def programas(repos, carpeta_assistant=None, scopes_db=None):
+    """{programa: [repos]} juntando dos fuentes:
 
-    Un repo es de un programa si está en su `in_scope_source_code` (misma regla que el
-    export de la Fase 5, out_of_scope gana). Hasta la Fase 6b, los programas salen de ahí;
-    en la 6b se van a guardar en runa.db al subir el CSV de HackerOne.
+    1. runa.db (Fase 6b): los CSV de HackerOne importados. `scopes_db` =
+       base.scopes_por_programa(conexion). Cuentan las filas de tipo repo.
+    2. Los scope del bug-bounty-assistant (`in_scope_source_code`, out_of_scope gana).
+
+    Un repo escaneado se reconoce por su carpeta: `ms` o `vercel__ms` (como clona el Run).
     """
-    carpeta = Path(carpeta_assistant or CARPETA_ASSISTANT) / "scope"
     resultado = {}
+    for programa, filas in (scopes_db or {}).items():
+        urls = [f"https://github.com/{f['owner']}/{f['repo']}" for f in filas if f["tipo"] == "repo"]
+        suyos = [r for r in repos if exportar.repo_en_scope(r, {"in_scope_source_code": urls})[0]]
+        if suyos:
+            resultado[programa] = suyos
+    carpeta = Path(carpeta_assistant or CARPETA_ASSISTANT) / "scope"
     if not carpeta.is_dir():
         return resultado
     for ruta in sorted(carpeta.glob("*.scope.json")):
@@ -48,7 +55,7 @@ def programas(repos, carpeta_assistant=None):
             continue   # un scope roto no rompe la web
         suyos = [r for r in repos if exportar.repo_en_scope(r, scope)[0]]
         if suyos:
-            resultado[programa] = suyos
+            resultado[programa] = sorted(set(resultado.get(programa, [])) | set(suyos))
     return resultado
 
 
@@ -143,3 +150,47 @@ def leer_texto(ruta, maximo=200_000):
     except OSError as error:
         return f"(no pude leer {ruta}: {error})"
     return texto if len(texto) <= maximo else texto[:maximo] + "\n\n(... cortado ...)"
+
+
+# ---------------------------------------------------------------- Scope + Run (Fase 6b)
+
+ETIQUETA_TIPO = {
+    scope_h1.REPO: "repo",
+    scope_h1.ORG: "org (no se clona)",
+    scope_h1.NO_RUNA: "no es para runa",
+    scope_h1.SIN_FORMATO: "código, link no reconocido",
+}
+
+
+def filas_scope_tabla(filas):
+    """Filas de scope para mostrar: tipo legible y 'no paga' marcado."""
+    return [{
+        "identifier": f["identifier"],
+        "asset_type": f["asset_type"],
+        "tipo": ETIQUETA_TIPO.get(f["tipo"], f["tipo"]),
+        "paga": "sí" if f["paga"] else "no paga",
+        "instruction": f["instruction"],
+    } for f in filas]
+
+
+def orgs(scopes_db):
+    """Orgs sueltas (github.com/<owner>) de todos los programas: se muestran aparte, no se clonan."""
+    return [dict(f, programa=p) for p, filas in scopes_db.items() for f in filas if f["tipo"] == scope_h1.ORG]
+
+
+def repos_para_run(scopes_db, carpeta_repos=None):
+    """Repos clonables de todos los programas, sin duplicar, con si ya están clonados."""
+    from runa import corrida   # import acá: panel no necesita git para lo demás
+    filas = []
+    for r in scope_h1.unir_repos(scopes_db):
+        carpeta = corrida.carpeta_repo(r["owner"], r["repo"], carpeta_repos)
+        filas.append({
+            "clave": r["clave"],
+            "programas": ", ".join(r["programas"]),
+            "paga": "sí" if r["paga"] else "no paga",
+            "clonado": "sí" if (carpeta / ".git").is_dir() else "",
+            "instruction": " | ".join(f"{p}: {t}" if len(r["programas"]) > 1 else t
+                                      for p, t in r["instrucciones"].items()),
+            "owner": r["owner"], "repo": r["repo"],
+        })
+    return filas

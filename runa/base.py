@@ -1,6 +1,8 @@
 """Capa SQLite de runa. Python puro (sqlite3 de la biblioteca estándar).
 
-Una sola tabla, `hallazgos`, con el esquema del protocolo del SPEC + campos de apoyo.
+Tablas:
+- `hallazgos`: el esquema del protocolo del SPEC + campos de apoyo.
+- `programas` y `scope` (Fase 6b): lo importado de los CSV de scope de HackerOne.
 """
 
 import sqlite3
@@ -30,6 +32,25 @@ CREATE TABLE IF NOT EXISTS hallazgos (
     carpeta      TEXT,            -- ruta absoluta de la carpeta escaneada (para leer el código)
     severidad_semgrep  TEXT,      -- la severidad original de Semgrep (nunca se cambia a mano)
     severidad_ajustada INTEGER NOT NULL DEFAULT 0   -- 1 = la cambió la IA o una persona
+);
+
+-- Fase 6b: programas de bug bounty y su scope (de los CSV de HackerOne)
+CREATE TABLE IF NOT EXISTS programas (
+    nombre       TEXT PRIMARY KEY,   -- ej: vercel (sale del nombre del CSV, editable)
+    archivo      TEXT,               -- nombre del CSV importado
+    importado_en TEXT
+);
+CREATE TABLE IF NOT EXISTS scope (
+    programa     TEXT NOT NULL REFERENCES programas(nombre) ON DELETE CASCADE,
+    identifier   TEXT NOT NULL,      -- tal cual el CSV (URL del repo, dominio, ...)
+    asset_type   TEXT NOT NULL,      -- SOURCE_CODE, URL, WILDCARD, OTHER...
+    tipo         TEXT NOT NULL,      -- repo / org / no-runa / sin-formato (ver scope_h1)
+    owner        TEXT NOT NULL DEFAULT '',
+    repo         TEXT NOT NULL DEFAULT '',
+    paga         INTEGER NOT NULL,   -- 1 = eligible_for_bounty y eligible_for_submission
+    instruction  TEXT NOT NULL DEFAULT '',
+    max_severity TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (programa, identifier)
 );
 """
 
@@ -113,6 +134,57 @@ def guardar(conexion, hallazgos):
             nuevos += 1
     conexion.commit()
     return nuevos, actualizados
+
+
+# ---------------------------------------------------------------- programas y scope (Fase 6b)
+
+def guardar_programa(conexion, programa, filas, archivo=""):
+    """Guarda (o reemplaza) un programa con su scope. `filas` = scope_h1.leer_csv(...).
+
+    Re-importar el mismo programa reemplaza su scope entero (el CSV nuevo manda).
+    Si un identifier viene repetido en el CSV, queda el último.
+    """
+    ahora = datetime.now().isoformat(timespec="seconds")
+    conexion.execute("DELETE FROM scope WHERE programa = ?", (programa,))
+    conexion.execute(
+        "INSERT INTO programas (nombre, archivo, importado_en) VALUES (?, ?, ?) "
+        "ON CONFLICT(nombre) DO UPDATE SET archivo = excluded.archivo, importado_en = excluded.importado_en",
+        (programa, archivo, ahora))
+    for f in filas:
+        conexion.execute(
+            "INSERT OR REPLACE INTO scope (programa, identifier, asset_type, tipo, owner, repo, paga, "
+            "instruction, max_severity) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (programa, f["identifier"], f["asset_type"], f["tipo"], f["owner"], f["repo"],
+             1 if f["paga"] else 0, f["instruction"], f["max_severity"]))
+    conexion.commit()
+
+
+def borrar_programa(conexion, programa):
+    """Saca un programa y su scope (los hallazgos y los repos clonados no se tocan)."""
+    conexion.execute("DELETE FROM scope WHERE programa = ?", (programa,))
+    conexion.execute("DELETE FROM programas WHERE nombre = ?", (programa,))
+    conexion.commit()
+
+
+def listar_programas(conexion):
+    return [dict(f) for f in conexion.execute("SELECT * FROM programas ORDER BY nombre")]
+
+
+def listar_scope(conexion, programa=None):
+    """Filas de scope (como dicts, con paga como bool), de uno o de todos los programas."""
+    if programa:
+        filas = conexion.execute("SELECT * FROM scope WHERE programa = ? ORDER BY tipo, identifier", (programa,))
+    else:
+        filas = conexion.execute("SELECT * FROM scope ORDER BY programa, tipo, identifier")
+    return [dict(f, paga=bool(f["paga"])) for f in filas]
+
+
+def scopes_por_programa(conexion):
+    """{programa: [filas]}: lo que espera scope_h1.unir_repos."""
+    resultado = {p["nombre"]: [] for p in listar_programas(conexion)}
+    for f in listar_scope(conexion):
+        resultado.setdefault(f["programa"], []).append(f)
+    return resultado
 
 
 def listar(conexion, origen_repo=None, estados=None, severidades=None):

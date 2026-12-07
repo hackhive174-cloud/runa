@@ -17,10 +17,10 @@ from pathlib import Path
 
 from nicegui import app, ui
 
-from runa import base, contexto, panel
+from runa import base, contexto, corrida, panel, scope_h1, trabajos
 from runa.config import PUERTO_WEB
 
-# Rutas: las fija iniciar() (None = las de siempre: datos/runa.db y ..ug-bounty-assistant).
+# Rutas: las fija iniciar() (None = las de siempre: datos/runa.db y ../bug-bounty-assistant).
 # Los tests las cambian por carpetas temporales.
 _RUTA_BASE = None
 _CARPETA_ASSISTANT = None
@@ -50,13 +50,26 @@ def _leer(repo=None, estados=None, severidades=None):
         conexion.close()
 
 
+def _leer_scopes():
+    """{programa: [filas de scope]} de runa.db (Fase 6b)."""
+    conexion = base.conectar(_RUTA_BASE)
+    try:
+        return base.scopes_por_programa(conexion)
+    finally:
+        conexion.close()
+
+
+def _programas(repos):
+    """Programas para el filtro: CSV importados (runa.db) + scope del assistant."""
+    return panel.programas(repos, _CARPETA_ASSISTANT, _leer_scopes())
+
+
 # ---------------------------------------------------------------- pestaña Hallazgos
 
 def _pestana_hallazgos():
-    todos = _leer()
-    repos = panel.repos_de(todos)
-    progs = panel.programas(repos, _CARPETA_ASSISTANT)
-    estado = {"filas": [], "huella": None, "actual": None}
+    repos = panel.repos_de(_leer())
+    progs = _programas(repos)
+    estado = {"filas": [], "huella": None, "actual": None, "progs": progs}
 
     with ui.row().classes("w-full items-end gap-3"):
         f_programa = ui.select(["(todos)"] + sorted(progs), value="(todos)", label="Programa").classes("w-44")
@@ -67,9 +80,8 @@ def _pestana_hallazgos():
             .classes("w-72").props("use-chips").mark("filtro")
         ui.button("Recargar", icon="refresh", on_click=lambda: recargar(forzar=True)).props("flat")
     lbl_resumen = ui.label().classes("text-sm text-gray-600")
-    if not progs:
-        ui.label("Programas: salen de los scope del bug-bounty-assistant (in_scope_source_code). "
-                 "Ninguno coincide todavía con los repos escaneados.").classes("text-xs text-gray-500")
+    ui.label("Programas: los CSV importados en Scope + Run y los scope del bug-bounty-assistant.") \
+        .classes("text-xs text-gray-500")
 
     with ui.splitter(value=55).classes("w-full") as division:
         with division.before:
@@ -82,10 +94,20 @@ def _pestana_hallazgos():
         repo = None if f_repo.value == "(todos)" else f_repo.value
         filas = _leer(repo, f_estado.value, f_sev.value)
         if f_programa.value != "(todos)":
-            filas = panel.filtrar(filas, progs.get(f_programa.value, []))
+            filas = panel.filtrar(filas, estado["progs"].get(f_programa.value, []))
         return filas
 
+    def actualizar_opciones():
+        """Repos y programas nuevos (después de un Run o de importar un CSV) aparecen solos."""
+        repos_ahora = panel.repos_de(_leer())
+        estado["progs"] = _programas(repos_ahora)
+        for control, opciones in ((f_repo, ["(todos)"] + repos_ahora),
+                                  (f_programa, ["(todos)"] + sorted(estado["progs"]))):
+            if control.options != opciones:
+                control.set_options(opciones, value=control.value if control.value in opciones else "(todos)")
+
     def recargar(forzar=False):
+        actualizar_opciones()
         filas = filtradas()
         nueva = panel.huella(filas)
         if not forzar and nueva == estado["huella"]:
@@ -170,6 +192,174 @@ def _dibujar_detalle(h, al_guardar):
     ui.button("Guardar", icon="save", on_click=guardar)
 
 
+# ---------------------------------------------------------------- panel de trabajo (6b, lo reusan 6c y 6d)
+
+def _panel_trabajo():
+    """Estado + log + Cancelar del trabajo en segundo plano (uno solo para toda la web)."""
+    with ui.card().classes("w-full"):
+        with ui.row().classes("w-full items-center"):
+            ui.label("Trabajo en segundo plano").classes("text-sm font-bold")
+            lbl_estado = ui.label("(ninguno todavía)").classes("text-sm").mark("trabajo-estado")
+            ui.space()
+            boton = ui.button("Cancelar", icon="stop", color="red",
+                              on_click=lambda: trabajos.GESTOR.actual and trabajos.GESTOR.actual.cancelar()) \
+                .props("flat").mark("trabajo-cancelar")
+        with ui.scroll_area().classes("w-full h-64 border rounded bg-gray-900"):
+            log = ui.label("").classes(TEXTO_MONO + " text-green-200").mark("trabajo-log")
+
+    def refrescar():
+        t = trabajos.GESTOR.actual
+        if t is None:
+            boton.disable()
+            return
+        lbl_estado.text = f"{t.nombre} — {t.estado}"
+        texto = t.texto_log()
+        if log.text != texto:
+            log.text = texto
+        boton.enable() if t.activo else boton.disable()
+
+    refrescar()
+    ui.timer(1.0, refrescar)
+
+
+# ---------------------------------------------------------------- pestaña Scope + Run (6b)
+
+COLUMNAS_REPOS = [
+    {"name": "clave", "label": "Repo", "field": "clave", "sortable": True, "align": "left"},
+    {"name": "programas", "label": "Programa", "field": "programas", "sortable": True, "align": "left"},
+    {"name": "paga", "label": "Paga", "field": "paga", "sortable": True, "align": "left"},
+    {"name": "clonado", "label": "Clonado", "field": "clonado", "align": "left"},
+    {"name": "instruction", "label": "Instruction (alcance)", "field": "instruction", "align": "left",
+     "style": "white-space: normal; max-width: 420px", "headerStyle": "max-width: 420px"},
+]
+
+COLUMNAS_SCOPE = [
+    {"name": "identifier", "label": "Asset", "field": "identifier", "align": "left"},
+    {"name": "asset_type", "label": "Tipo HackerOne", "field": "asset_type", "align": "left"},
+    {"name": "tipo", "label": "Para runa", "field": "tipo", "align": "left"},
+    {"name": "paga", "label": "Paga", "field": "paga", "align": "left"},
+    {"name": "instruction", "label": "Instruction", "field": "instruction", "align": "left",
+     "style": "white-space: normal; max-width: 480px"},
+]
+
+
+def _pestana_scope():
+    pendientes = []   # CSV subidos que todavía no se guardaron: {archivo, filas, campo}
+
+    # --- 1. Subir CSV
+    ui.label("1. Subí uno o varios CSV de scope de HackerOne").classes("text-lg font-medium")
+    ui.label("En HackerOne: programa → Scope → Download CSV. El nombre del programa sale del "
+             "archivo (scopes_for_<programa>_at_...) y lo podés cambiar antes de guardar.") \
+        .classes("text-xs text-gray-500")
+    caja_pendientes = ui.column().classes("w-full gap-2")
+
+    async def al_subir(e):
+        try:
+            filas = scope_h1.leer_csv(await e.file.text("utf-8-sig"))
+        except (scope_h1.ErrorCSV, UnicodeDecodeError) as error:
+            ui.notify(f"{e.file.name}: {error}", type="negative")
+            return
+        pendientes.append({"archivo": e.file.name, "filas": filas,
+                           "programa": scope_h1.programa_de_archivo(e.file.name)})
+        dibujar_pendientes()
+
+    ui.upload(label="CSV de HackerOne", multiple=True, auto_upload=True, on_upload=al_subir) \
+        .props('accept=".csv"').classes("w-96").mark("subir-csv")
+
+    def dibujar_pendientes():
+        caja_pendientes.clear()
+        with caja_pendientes:
+            for p in pendientes:
+                cuenta = scope_h1.resumen(p["filas"])
+                with ui.row().classes("items-center gap-3"):
+                    ui.label(p["archivo"]).classes("text-sm font-mono")
+                    ui.input("Programa", value=p["programa"]).classes("w-40").mark("programa-nombre") \
+                        .on_value_change(lambda e, p=p: p.update(programa=e.value))
+                    ui.label(", ".join(f"{k}: {v}" for k, v in sorted(cuenta.items()))).classes("text-xs")
+            if pendientes:
+                with ui.row():
+                    ui.button("Guardar en runa.db", icon="save", on_click=guardar).mark("guardar-scope")
+                    ui.button("Descartar", on_click=lambda: (pendientes.clear(), dibujar_pendientes())).props("flat")
+
+    def guardar():
+        conexion = base.conectar(_RUTA_BASE)
+        try:
+            for p in pendientes:
+                nombre = scope_h1.programa_de_archivo(p["programa"] or p["archivo"])
+                base.guardar_programa(conexion, nombre, p["filas"], p["archivo"])
+        finally:
+            conexion.close()
+        ui.notify(f"{len(pendientes)} programa(s) guardado(s) en runa.db", type="positive")
+        pendientes.clear()
+        dibujar_pendientes()
+        dibujar_programas()
+
+    # --- 2. Programas guardados + 3. Repos para escanear
+    caja_programas = ui.column().classes("w-full gap-2")
+
+    def dibujar_programas():
+        scopes = _leer_scopes()
+        caja_programas.clear()
+        with caja_programas:
+            ui.label("2. Programas guardados").classes("text-lg font-medium mt-4")
+            if not scopes:
+                ui.label("Todavía no hay programas: subí un CSV arriba.").classes("text-gray-500")
+            for programa, filas in scopes.items():
+                cuenta = scope_h1.resumen(filas)
+                titulo = f"{programa} — " + ", ".join(f"{k}: {v}" for k, v in sorted(cuenta.items()))
+                with ui.expansion(titulo).classes("w-full border rounded"):
+                    ui.table(columns=COLUMNAS_SCOPE, rows=panel.filas_scope_tabla(filas), row_key="identifier",
+                             pagination=50).classes("w-full").props("dense flat wrap-cells")
+                    ui.button("Borrar programa de runa.db", icon="delete", color="red",
+                              on_click=lambda p=programa: borrar(p)).props("flat dense")
+
+            sueltas = panel.orgs(scopes)
+            if sueltas:
+                ui.label("Orgs enteras (NO se clonan: elegí repos concretos)").classes("text-base font-medium mt-2")
+                for o in sueltas:
+                    with ui.card().classes("w-full bg-blue-50"):
+                        ui.label(f"{o['identifier']} ({o['programa']}, {'paga' if o['paga'] else 'no paga'})") \
+                            .classes("text-sm font-medium")
+                        ui.label(o["instruction"] or "(sin instruction)").classes("text-xs whitespace-pre-wrap")
+
+            ui.label("3. Repos para escanear").classes("text-lg font-medium mt-4")
+            ui.label("Ninguno viene tildado: hay repos enormes (next.js, turborepo). Run = git clone --depth 1 "
+                     "en repos/<owner>__<repo> (o actualizar si ya está) + Semgrep.").classes("text-xs text-gray-500")
+            tabla = ui.table(columns=COLUMNAS_REPOS, rows=panel.repos_para_run(scopes), row_key="clave",
+                             selection="multiple", pagination=50) \
+                .classes("w-full").props("dense flat wrap-cells").mark("tabla-repos")
+            with ui.row().classes("items-center gap-3"):
+                ui.button("Run", icon="play_arrow", on_click=lambda: run(tabla.selected)).mark("run")
+                ui.label().bind_text_from(tabla, "selected", lambda s: f"{len(s)} tildado(s)").classes("text-sm")
+
+    def borrar(programa):
+        conexion = base.conectar(_RUTA_BASE)
+        try:
+            base.borrar_programa(conexion, programa)
+        finally:
+            conexion.close()
+        ui.notify(f"{programa} borrado de runa.db (los hallazgos y repos clonados quedan).")
+        dibujar_programas()
+
+    def run(seleccion):
+        if not seleccion:
+            ui.notify("Tildá al menos un repo.", type="warning")
+            return
+        repos = [(r["owner"], r["repo"]) for r in seleccion]
+        nombre = f"Run: {len(repos)} repo(s)"
+        ruta_base = _RUTA_BASE
+        try:
+            trabajos.GESTOR.lanzar(nombre, lambda ctx: corrida.correr(ctx, repos, ruta_base))
+        except trabajos.Ocupado as error:
+            ui.notify(str(error), type="warning")
+            return
+        ui.notify(f"{nombre} arrancó. Mirá el log abajo.")
+
+    dibujar_programas()
+    ui.label("Progreso").classes("text-lg font-medium mt-4")
+    _panel_trabajo()
+
+
 # ---------------------------------------------------------------- pestaña Mis reportes
 
 def _abrir_carpeta(ruta):
@@ -244,10 +434,13 @@ def raiz():
         ui.label("SAST para bug bounty · hackhive").classes("text-sm opacity-80")
         with ui.tabs().props("align=left") as pestanas:
             ui.tab("hallazgos", "Hallazgos")
+            ui.tab("scope", "Scope + Run")
             ui.tab("reportes", "Mis reportes")
     with ui.tab_panels(pestanas, value="hallazgos").classes("w-full"):
         with ui.tab_panel("hallazgos"):
             _pestana_hallazgos()
+        with ui.tab_panel("scope"):
+            _pestana_scope()
         with ui.tab_panel("reportes"):
             _pestana_reportes()
 

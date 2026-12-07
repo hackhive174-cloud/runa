@@ -1,0 +1,108 @@
+"""Botón Run de la web (Fase 6b): clonar (o actualizar) repos y escanearlos con Semgrep.
+
+Corre dentro de un trabajo de runa/trabajos.py (en segundo plano, con log y Cancelar).
+Sin NiceGUI: se testea solo con un repo git local.
+
+- Clona con `git clone --depth 1` en repos/<owner>__<repo>. Si ya existe, lo actualiza
+  (fetch --depth 1 + reset al último commit: la carpeta es una copia de runa, no se edita).
+- Después escanea igual que `runa <carpeta>`: Semgrep -> parser -> runa.db -> reporte HTML.
+- Si un repo falla (no existe, sin red...), se anota y se sigue con el siguiente.
+
+Seguridad: el repo clonado es código de terceros y NUNCA se ejecuta. git no corre hooks
+del repo al clonar, no se bajan submódulos, y GIT_LFS_SKIP_SMUDGE evita bajar binarios LFS.
+"""
+
+import os
+import re
+import shutil
+from pathlib import Path
+
+from runa import base, escaneo, hallazgos, reporte, trabajos
+from runa.config import RAIZ
+
+CARPETA_REPOS = RAIZ / "repos"   # en .gitignore: código de terceros, nunca a git
+URL_GITHUB = "https://github.com"
+
+_NOMBRE = re.compile(r"^[a-z0-9_.-]+$")
+
+
+class ErrorCorrida(Exception):
+    """Un repo no se pudo clonar o escanear."""
+
+
+def carpeta_repo(owner, repo, carpeta_repos=None):
+    """repos/<owner>__<repo>. Valida los nombres para no escribir fuera de repos/."""
+    for parte in (owner, repo):
+        if not _NOMBRE.match(parte or "") or parte.startswith("."):
+            raise ErrorCorrida(f"Nombre de repo no válido: {owner}/{repo}")
+    return Path(carpeta_repos or CARPETA_REPOS) / f"{owner}__{repo}"
+
+
+def _entorno_git():
+    return dict(os.environ,
+                GIT_TERMINAL_PROMPT="0",      # repo privado o inexistente: falla, no pide usuario
+                GIT_LFS_SKIP_SMUDGE="1")      # no bajar archivos grandes de LFS
+
+
+def clonar_o_actualizar(ctx, owner, repo, carpeta_repos=None, url_base=URL_GITHUB):
+    """Deja el repo al día en repos/<owner>__<repo> y devuelve esa carpeta."""
+    destino = carpeta_repo(owner, repo, carpeta_repos)
+    url = f"{url_base}/{owner}/{repo}.git"
+    entorno = _entorno_git()
+    if (destino / ".git").is_dir():
+        ctx.log(f"Actualizando {destino.name} (ya estaba clonado)...")
+        if ctx.correr(["git", "-C", str(destino), "fetch", "--depth", "1", "origin"], env=entorno) != 0:
+            raise ErrorCorrida(f"git fetch falló para {owner}/{repo}")
+        if ctx.correr(["git", "-C", str(destino), "reset", "--hard", "FETCH_HEAD"], env=entorno) != 0:
+            raise ErrorCorrida(f"git reset falló para {owner}/{repo}")
+    elif destino.exists():
+        raise ErrorCorrida(f"{destino} existe pero no es un repo git: borrala o renombrala a mano.")
+    else:
+        ctx.log(f"Clonando {url} (--depth 1)...")
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            codigo = ctx.correr(["git", "clone", "--depth", "1", "--no-tags", url, str(destino)], env=entorno)
+        except trabajos.Cancelado:
+            # Clone a medias: se borra (la carpeta no existía antes, la creó este clone)
+            shutil.rmtree(destino, ignore_errors=True)
+            raise
+        if codigo != 0:
+            raise ErrorCorrida(f"git clone falló para {owner}/{repo} (¿existe? ¿hay red?)")
+    return destino
+
+
+def escanear_y_guardar(ctx, carpeta, ruta_base=None):
+    """Lo mismo que `runa <carpeta>`: Semgrep -> runa.db -> reporte. Devuelve un resumen."""
+    origen = escaneo.origen_de(carpeta)
+    ctx.log(f"Semgrep sobre {origen} (puede tardar varios minutos en repos grandes)...")
+    salida = escaneo.correr_semgrep(carpeta, al_lanzar=ctx.registrar)
+    ctx.chequear()
+    lista = hallazgos.hallazgos_de(salida, carpeta, origen)
+    conexion = base.conectar(ruta_base)
+    try:
+        nuevos, actualizados = base.guardar(conexion, lista)
+        guardados = base.listar(conexion, origen)
+    finally:
+        conexion.close()
+    ruta = reporte.escribir(guardados, nombre_repo=origen)
+    ctx.log(f"{origen}: {len(lista)} hallazgos (nuevos {nuevos}, ya conocidos {actualizados}). Reporte: {ruta.name}")
+    return {"origen": origen, "hallazgos": len(lista), "nuevos": nuevos, "reporte": ruta}
+
+
+def correr(ctx, repos, ruta_base=None, carpeta_repos=None, url_base=URL_GITHUB):
+    """El trabajo del botón Run. `repos` = [(owner, repo), ...]. Devuelve {clave: resumen o error}."""
+    resultados = {}
+    for i, (owner, repo) in enumerate(repos, start=1):
+        ctx.chequear()
+        clave = f"{owner}/{repo}"
+        ctx.log(f"── [{i}/{len(repos)}] {clave}")
+        try:
+            carpeta = clonar_o_actualizar(ctx, owner, repo, carpeta_repos, url_base)
+            ctx.chequear()
+            resultados[clave] = escanear_y_guardar(ctx, carpeta, ruta_base)
+        except (ErrorCorrida, escaneo.ErrorEscaneo) as error:
+            ctx.log(f"ERROR en {clave}: {error}")
+            resultados[clave] = {"error": str(error)}
+    ok = sum(1 for r in resultados.values() if "error" not in r)
+    ctx.log(f"Terminado: {ok} de {len(repos)} repos escaneados.")
+    return resultados

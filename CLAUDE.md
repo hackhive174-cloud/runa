@@ -78,6 +78,7 @@ $env:PYTHONUTF8=1
 .\runa.bat exportar --programa <P> [--repo R] [--assistant ruta]   # exige scope\<P>.scope.json del assistant
 
 # Web local (Fase 6): http://127.0.0.1:8090, misma datos\runa.db. Ctrl+C la cierra
+# Pestañas: Hallazgos · Scope + Run (CSV de HackerOne -> elegir repos -> clonar + Semgrep) · Mis reportes
 .\runa.bat web [--puerto 8090] [--base x.db] [--no-abrir]
 
 # Tests (sin red). Con $env:RUNA_TEST_SEMGREP=1 corre también el de punta a punta (usa red)
@@ -88,7 +89,11 @@ Módulos (`runa/`): `config.py` (rutas, packs de reglas) · `escaneo.py` (corre 
 `hallazgos.py` (parser + deduplicado, lógica pura) · `base.py` (SQLite, migra sola columnas nuevas) · `reporte.py` (HTML, lógica pura) ·
 `contexto.py` (Markdown para la IA, lógica pura) · `exportar.py` (export al assistant, respeta su
 scope; `exportar()` la reusa la web) · `panel.py` (lógica de la web: filtros, programas, Mis
-reportes; pura) · `web.py` (NiceGUI, solo dibuja; `raiz()` es la página) · `__main__.py` (CLI).
+reportes; pura) · `web.py` (NiceGUI, solo dibuja; `raiz()` es la página) · `scope_h1.py` (CSV de
+scope de HackerOne, pura) · `trabajos.py` (un trabajo a la vez en segundo plano, log + Cancelar que
+mata el proceso; `GESTOR` único) · `corrida.py` (botón Run: clonar/actualizar + escanear) ·
+`__main__.py` (CLI). Tablas de `runa.db`: `hallazgos`, `programas`, `scope`.
+Ejemplo real de CSV: `ejemplos/scopes_vercel.csv` (lo usan los tests).
 Skill de la capa IA: `.claude/skills/revisar-hallazgos/SKILL.md`. La IA escribe en la base
 **solo vía `runa aplicar` / `runa marcar`** (validan id, estado y severidad), nunca SQL a mano.
 Severidad ajustada (`severidad_ajustada = 1`) y `estado` / `nota_ia` no se pisan al re-escanear.

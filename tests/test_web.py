@@ -5,6 +5,7 @@ Base y assistant temporales (nunca datos/runa.db).
 """
 
 import os
+from unittest import mock
 import unittest
 
 try:
@@ -77,3 +78,53 @@ class TestWeb(ConAssistantTemporal, unittest.IsolatedAsyncioTestCase):
             await user.open("/")
             await user.should_see(f"{PROGRAMA} / runa-{ID_SQLI_PY}")
             await user.should_see("sin report.md")
+
+    async def test_scope_subir_csv_guardar_y_run(self):
+        from nicegui.elements.upload_files import SmallFileUpload
+        from runa import corrida, trabajos
+        from tests.test_scope_h1 import CSV_VERCEL
+
+        async with user_simulation(self.web.raiz) as user:
+            await user.open("/")
+            await user.should_see("Todavía no hay programas")
+
+            # Subir el CSV real: aparece pendiente con el programa sacado del nombre
+            subir = user.find(marker="subir-csv").elements.pop()
+            nombre = "scopes_for_vercel_at_2026-12-07_11_02_37_UTC.csv"
+            await subir.handle_uploads([SmallFileUpload(nombre, "text/csv", CSV_VERCEL.read_bytes())])
+            await user.should_see(marker="programa-nombre")    # el handler de subida es asíncrono
+            campo = user.find(marker="programa-nombre").elements.pop()
+            self.assertEqual(campo.value, "vercel")
+            campo.value = "vercel-bbp"                          # editable
+            user.find(marker="guardar-scope").click()
+            await user.should_see("1 programa(s) guardado(s) en runa.db")
+            await user.should_see("Orgs enteras (NO se clonan: elegí repos concretos)")
+
+            # Repos: los 18 del CSV, sin duplicar y NINGUNO tildado
+            tabla = user.find(marker="tabla-repos").elements.pop()
+            self.assertEqual(len(tabla.rows), 18)
+            self.assertEqual(tabla.selected, [])
+            ba = next(r for r in tabla.rows if r["clave"] == "better-auth/better-auth")
+            self.assertIn("core library", ba["instruction"])
+
+            # Run sin tildar: avisa y no lanza nada
+            user.find(marker="run").click()
+            await user.should_see("Tildá al menos un repo.")
+
+            # Run con uno tildado (corrida falsa: sin red ni git)
+            llamadas = []
+            def falso(ctx, repos, ruta_base):
+                llamadas.append((repos, ruta_base))
+                ctx.log("corrida falsa")
+            tabla.selected = [r for r in tabla.rows if r["clave"] == "vercel/ms"]
+            with mock.patch.object(corrida, "correr", falso):
+                user.find(marker="run").click()
+                trabajos.GESTOR.actual.esperar(10)
+            self.assertEqual(llamadas, [([("vercel", "ms")], self.ruta_base)])
+            self.assertEqual(trabajos.GESTOR.actual.estado, trabajos.TERMINADO)
+
+        conexion = base.conectar(self.ruta_base)
+        try:
+            self.assertEqual([p["nombre"] for p in base.listar_programas(conexion)], ["vercel-bbp"])
+        finally:
+            conexion.close()

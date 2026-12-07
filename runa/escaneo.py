@@ -28,11 +28,13 @@ def ruta_semgrep():
     raise ErrorEscaneo("No encuentro semgrep. ¿Activaste el .venv e instalaste requirements.txt?")
 
 
-def correr_semgrep(carpeta, reglas=None):
+def correr_semgrep(carpeta, reglas=None, al_lanzar=None):
     """Escanea `carpeta` y devuelve el dict del JSON de Semgrep.
 
     Se corre CON la carpeta como directorio actual y objetivo ".", así las rutas de
     los hallazgos salen relativas a la carpeta escaneada (app.py, src/x.js...).
+    `al_lanzar(proceso)`: opcional, recibe el proceso de Semgrep apenas arranca
+    (la web lo usa para poder matarlo con el botón Cancelar).
     """
     carpeta = Path(carpeta).resolve()
     if not carpeta.is_dir():
@@ -45,19 +47,23 @@ def correr_semgrep(carpeta, reglas=None):
 
     # En Windows, sin UTF-8 Semgrep puede romperse con acentos (ver PRUEBAS.md, Fase 0)
     entorno = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
-    proceso = subprocess.run(
-        comando, cwd=carpeta, env=entorno,
-        capture_output=True, text=True, encoding="utf-8", errors="replace",
-    )
+    with subprocess.Popen(
+        comando, cwd=carpeta, env=entorno, stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+    ) as proceso:
+        if al_lanzar:
+            al_lanzar(proceso)
+        salida, errores = proceso.communicate()
 
     # Semgrep devuelve 0 (sin hallazgos o con hallazgos) o 1 (hallazgos con --error).
     # Cualquier otro código es un fallo real (reglas que no bajan, sin red, etc.).
     if proceso.returncode not in (0, 1):
         raise ErrorEscaneo(
-            f"Semgrep falló (código {proceso.returncode}):\n{proceso.stderr.strip()[-2000:]}"
+            f"Semgrep falló (código {proceso.returncode}):\n{(errores or '').strip()[-2000:]}"
         )
     try:
-        return json.loads(proceso.stdout)
+        return json.loads(salida)
     except json.JSONDecodeError as error:
         raise ErrorEscaneo(f"La salida de Semgrep no es JSON válido: {error}") from error
 

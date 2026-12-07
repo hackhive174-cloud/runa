@@ -177,8 +177,8 @@ con `claude -p`. El resultado aparece en "Mis reportes".
 
 ## Reglas del CSV de scope de HackerOne (Fase 6b)
 
-Ejemplo real esperado en `ejemplos/scopes_vercel.csv` (**todavía no está en el
-repo**: hay que agregarlo antes de programar 6b; ver PRUEBAS.md).
+Ejemplo real en `ejemplos/scopes_vercel.csv` (export de HackerOne del 2026-12-07: scope
+público del programa, sin datos personales; los tests lo usan).
 
 - Leerlo con el módulo **`csv`** de Python (no con `split`): hay campos entre
   comillas con saltos de línea adentro.

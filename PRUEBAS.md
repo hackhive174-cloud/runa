@@ -418,6 +418,65 @@ Ctrl+C en la consola cierra la web.
 
 ---
 
+## Fase 6b — Scope + Run (CSV de HackerOne → clonar → Semgrep)
+
+Pestaña nueva **Scope + Run** en la web:
+1. **Subir CSV** de HackerOne (uno o varios). El nombre del programa sale del archivo
+   (`scopes_for_<programa>_at_...`) y se puede cambiar antes de **Guardar en runa.db**.
+2. **Programas guardados:** cada uno con su tabla de scope (tipo para runa, "no paga",
+   instruction). Las **orgs enteras** (`github.com/<owner>`) van aparte con su instruction y
+   **no se clonan**. URL / WILDCARD / OTHER salen como "no es para runa".
+3. **Repos para escanear:** los repos de todos los programas, **sin duplicar**, con programa,
+   paga, si ya está clonado e instruction. **Ninguno viene tildado.** **Run** = por cada tildado:
+   `git clone --depth 1` en `repos\<owner>__<repo>` (o actualizar si ya está) + Semgrep + runa.db +
+   reporte HTML. Si un repo falla, sigue con el siguiente.
+4. **Progreso:** log en vivo y **Cancelar** (mata git/Semgrep). Un trabajo a la vez para toda la web.
+
+Programa + scope quedan en `runa.db` (tablas `programas` y `scope`). El filtro **Programa** de la
+pestaña Hallazgos ya los usa (los repos clonados por Run se llaman `owner__repo`).
+
+Piezas: `runa/scope_h1.py` (CSV, pura), `runa/trabajos.py` (segundo plano + Cancelar, lo reusan
+6c/6d), `runa/corrida.py` (clonar + escanear), tablas nuevas en `runa/base.py`.
+
+### 1. Tests automáticos
+```powershell
+.\.venv\Scripts\python.exe -X utf8 -m unittest discover -s tests -t . -v
+```
+- [ ] `OK (skipped=1)` — 111 tests. Nuevos: `test_scope_h1.py` (CSV real de Vercel + reglas + base),
+      `test_corrida.py` (trabajos, Cancelar mata el proceso, clonar/actualizar desde un repo git
+      local, Run que sigue si un repo falla) y uno más en `test_web.py` (subir CSV, renombrar,
+      guardar, ninguno tildado, Run).
+
+### 2. Importar el CSV de Vercel
+```powershell
+.\runa.bat web
+```
+Pestaña **Scope + Run** → subir `ejemplos\scopes_vercel.csv`.
+- [ ] Aparece con Programa = `vercel` y `no-runa: 8, org: 1, repo: 18`.
+- [ ] **Guardar en runa.db** → "1 programa(s) guardado(s)".
+- [ ] En "Programas guardados", `vercel` muestra las 27 filas; `*.vercel.app` dice "no paga".
+- [ ] "Orgs enteras": `https://github.com/vercel` con su instruction (configuración de repos /
+      GitHub Actions; fuera de scope: dependencias, buenas prácticas y bugs del código).
+- [ ] "Repos para escanear": 18, ninguno tildado; better-auth muestra su instruction.
+
+### 3. Run con un repo chico (esto SÍ usa red: clona de GitHub)
+- [ ] Tildar solo `vercel/ms` → **Run** → el log muestra el clone, Semgrep y
+      `vercel__ms@...: N hallazgos`. Queda `repos\vercel__ms\` y `reportes\runa-vercel--ms.html`.
+- [ ] Pestaña Hallazgos: aparece el repo `vercel__ms` y, con Programa = `vercel`, se filtran
+      sus hallazgos (y los del `ms` viejo, que también es vercel/ms).
+- [ ] **Run** otra vez sobre `vercel/ms` → el log dice "Actualizando ... (ya estaba clonado)".
+
+### 4. Cancelar y uno a la vez
+- [ ] Tildar un repo grande (ej. `sveltejs/svelte`) → Run → **Cancelar** durante el clone →
+      estado "cancelado" y no queda `repos\sveltejs__svelte` a medias.
+- [ ] Con un Run andando, apretar Run de nuevo → aviso "Ya hay un trabajo corriendo".
+
+### 5. Re-importar / borrar
+- [ ] Subir el mismo CSV de nuevo y guardar → reemplaza el scope (no duplica).
+- [ ] "Borrar programa de runa.db" → se va el programa; hallazgos y repos clonados quedan.
+
+---
+
 ## Dudas / pendientes anotados
 
 - **OneDrive:** el SPEC recomienda que runa viva fuera de OneDrive. Hoy está en
@@ -466,10 +525,9 @@ Ctrl+C en la consola cierra la web.
 - **ids y repos con el mismo nombre:** el id usa el nombre de la carpeta. Dos repos distintos
   con la misma carpeta (ej. dos "app") compartirían ids. Se puede pasar `--origen nombre` para
   diferenciarlos.
-- **Plan nuevo (Fases 5 y 6):** el SPEC pide un ejemplo real en `ejemplos/scopes_vercel.csv`,
-  pero esa carpeta **todavía no existe** en el repo. Hay que agregar el CSV antes de la Fase 6b.
-  Ojo: si el CSV es un export real de HackerOne, decidir si va a git (es scope público del
-  programa, pero conviene confirmarlo).
+- **`ejemplos/scopes_vercel.csv`** (Fase 6b): copiado de Descargas y **commiteado**. Es el scope
+  público del programa (lo ve cualquiera en HackerOne), sin datos personales. Si preferís que no
+  esté en git, se saca y los tests de `test_scope_h1.py` que lo usan se saltean a mano.
 - **"Importar de mirador (Git Exposed)"** estaba en la Fase 5 vieja y salió del plan nuevo;
   quedó en "Fuera de alcance (por ahora)" del SPEC.
 - **Export y PoC dinámica:** el report-builder dice "si falta evidencia reproducible, lo marco
@@ -488,3 +546,21 @@ Ctrl+C en la consola cierra la web.
   en ningún `in_scope_source_code`, el filtro Programa no lo muestra (se ve con "(todos)").
 - **Tests de la web:** usan `nicegui.testing.user_simulation`, que solo resetea bien si ve la
   variable `PYTEST_CURRENT_TEST`; el test la pone y la saca (detalle interno de NiceGUI 3.18).
+- **Web: puerto ocupado.** Si quedó una `runa web` vieja abierta, la nueva no puede tomar el 8090 y
+  el navegador sigue mostrando la vieja (pasó en la 6b: faltaba la pestaña nueva). Cerrar la vieja
+  (Ctrl+C en su consola) o: `Get-NetTCPConnection -LocalPort 8090 -State Listen | % { Stop-Process -Id $_.OwningProcess }`.
+- **Reportes que desaparecieron (6b):** durante la 6b la carpeta `reportes\` quedó vacía (antes
+  tenía `runa-ms.html` y otros). Probé uno por uno y ningún test ni comando de runa borra ahí;
+  no sé qué fue (¿OneDrive? ¿borrado a mano?). Se regeneraron `runa-ms.html` y
+  `runa-objetivo-vulnerable.html` con `runa reporte`. Los demás se rearman con
+  `.\runa.bat reporte --repo <repo>`.
+- **Instruction de la org vercel y los hallazgos de ms:** la fila `https://github.com/vercel` dice
+  que SÍ entran los problemas de configuración de repos ("vulnerable GitHub Action") y que los
+  bugs del código van a su programa de disclosure, no al bounty. Los 9 "tag mutable" de ms los
+  marcamos FP/revisado porque no son explotables por un atacante externo; eso no cambia, pero
+  conviene tener esta instruction a mano en la 6c (la IA la va a leer).
+- **Renombrar un programa ya guardado:** el nombre se edita antes de guardar. Si re-importás con
+  otro nombre queda un programa nuevo y el viejo sigue (borralo con "Borrar programa de runa.db").
+- **Repos que "no pagan":** se pueden tildar igual (a veces sirve para practicar); la tabla los marca.
+- **Orgs enteras:** runa no lista los repos de una org (eso sería pedirle a la API de GitHub). Si
+  querés uno, agregalo a mano: hoy no hay campo para eso (¿hace falta?).
