@@ -43,6 +43,12 @@ en `listar` y en `contexto`. Al final digo cuántos quedaron en la secundaria si
 Si no hay ninguno, lo digo y termino. Si hay muchos (más de ~15), voy de a tandas por
 severidad: primero `--severidad crítica,alta`, después el resto.
 
+**Agrupar:** si varios hallazgos tienen **la misma regla y el mismo patrón** (ej. 30 veces
+`github-actions-mutable-action-tag`, todos `uses: algo@v4`), reviso **uno** a fondo (el más
+representativo) y le aplico el mismo veredicto al grupo. En la nota de cada uno digo
+"Mismo veredicto que <id revisado> (grupo: <ids>)". Si alguno del grupo se ve distinto (otro
+contexto, otro sink, otro tipo de dato), lo saco del grupo y lo reviso aparte.
+
 ### 2. Cargar el contexto
 
 ```
@@ -86,8 +92,8 @@ archivo) donde está el hallazgo. Guardo la clasificación y la pongo en **cada*
 la del repo listado, o la de la org solo si el repo NO está listado aparte) deja afuera ese tipo
 de bug o esa parte del repo (ej.: "solo core library, no ejemplos ni docs", "fuera de scope:
 dependencias desactualizadas / buenas prácticas"), lo anoto y sigo con las reglas 2-4:
-- si el bug **es real** (pasa las reglas 2-4) → `no-paga`: veredicto NO-PAGA, y en "Línea" va
-  `FUERA DE ALCANCE:` con la regla citada. Es real, pero el programa no lo paga;
+- si el bug **es real** (pasa las reglas 2-4) → `no-paga`: veredicto REAL-NO-PAGA, y en "Línea"
+  va `FUERA DE ALCANCE:` con la regla citada. Es real, pero el programa no lo paga;
 - si **no es real** → `falso-positivo`, como cualquier otro.
 Nunca descarto un bug de código de un repo listado aparte por una exclusión de la fila de la org.
 
@@ -127,7 +133,23 @@ gana nada que no tuviera ya) → **FALSO-POSITIVO**.
 **Regla 5 — DUDOSO solo con pregunta concreta.** Uso DUDOSO (estado `revisado`) **solo** si puedo
 escribir exactamente qué falta verificar y dónde: archivo + función (ej. "falta ver si
 `src/api/upload.ts` → `handleUpload()` valida `filename` antes de llamar a `saveFile`"). Si no
-puedo nombrarlo, decido: REAL o FALSO-POSITIVO.
+puedo nombrarlo, decido: REAL-REPORTABLE, REAL-NO-PAGA o FALSO-POSITIVO.
+
+**Regla 6 — ¿Esto lo paga un programa de bug bounty?** (pregunta final, después del filtro del
+atacante). Que sea real no alcanza: tiene que ser algo que un triager acepte y pague. Van
+**directo a REAL-NO-PAGA** (`no-paga`), salvo que en ESTE código haya un impacto concreto
+demostrado:
+
+- GitHub Actions sin pinear por SHA (tags mutables: `uses: x@v4`).
+- Dependencias desactualizadas sin un exploit demostrado en este código.
+- Headers de seguridad que faltan y configuraciones de "best practice" (hardening).
+- Ataques que requieren comprometer ANTES a un tercero (supply chain teórico: "si alguien
+  hackea la action / el paquete / el registry…").
+- Hallazgos fuera del scope del programa (Paso 0).
+
+Con REAL-NO-PAGA, la nota dice en **una línea** por qué no paga (renglón "No paga porque:").
+Solo es REAL-REPORTABLE (`confirmado`) si un atacante real saca algo concreto hoy, sin
+depender de comprometer a un tercero primero, y está en scope.
 
 Si pasó las reglas 1-4, para el resto me pregunto:
 
@@ -176,34 +198,40 @@ Un archivo en `datos/revisiones/revision-AAAAMMDD-HHMM.json` (con la herramienta
     "id": "2535744e5026",
     "estado": "confirmado",
     "severidad": "crítica",
-    "nota": "VEREDICTO: REAL\nTipo de repo: servicio expuesto (app Flask)\nLínea: ?nombre (request.args) va directo a un f-string en cursor.execute, sin parametrizar.\nAtacante / Input / Ganancia: remoto sin login / controla ?nombre / lee toda la tabla (?nombre=' OR '1'='1). Crítica. Arreglo: cursor.execute('... WHERE nombre = ?', (nombre,))."
+    "nota": "VEREDICTO: REAL-REPORTABLE\nTipo de repo: servicio expuesto (app Flask)\nLínea: ?nombre (request.args) va directo a un f-string en cursor.execute, sin parametrizar.\nAtacante / Input / Ganancia: remoto sin login / controla ?nombre / lee toda la tabla (?nombre=' OR '1'='1). Crítica. Arreglo: cursor.execute('... WHERE nombre = ?', (nombre,))."
   },
   {
     "id": "488ab199abef",
     "estado": "falso-positivo",
     "nota": "VEREDICTO: FALSO-POSITIVO\nTipo de repo: herramienta local / CLI\nLínea: relative(cwd, path).split(sep)[0] parte una ruta; no hay RegExp (sep = path.sep, constante).\nAtacante / Input / Ganancia: el propio usuario / su propia ruta / nada."
+  },
+  {
+    "id": "7f3a91c0d2e4",
+    "estado": "no-paga",
+    "nota": "VEREDICTO: REAL-NO-PAGA\nTipo de repo: librería (CI en .github/workflows)\nLínea: uses: actions/checkout@v4 (tag mutable, no SHA).\nAtacante / Input / Ganancia: quien comprometa antes la action / el código de la action / correr en el CI.\nNo paga porque: Actions sin pinear por SHA: hardening, requiere comprometer antes a un tercero."
   }
 ]
 ```
 
-- `estado`, uno de cuatro:
-  - `confirmado` (REAL): real **y reportable**. Es lo único que exporta `runa exportar`.
-  - `no-paga` (NO-PAGA): real, pero ningún programa lo paga: fuera de alcance del scope, o una
-    clase de bug que el programa excluye (dependencias desactualizadas, buenas prácticas…).
+- `estado`, uno de cuatro (veredicto → estado):
+  - REAL-REPORTABLE → `confirmado`: real **y reportable**. Es lo único que exporta `runa exportar`.
+  - REAL-NO-PAGA → `no-paga`: real, pero ningún programa lo paga (regla 6: fuera de alcance,
+    hardening, Actions sin pinear, dependencias sin exploit, supply chain teórico…).
   - `falso-positivo` (FALSO-POSITIVO): no es real (falló la regla 2, 3 o 4).
   - `revisado` (DUDOSO).
 - `severidad`: opcional; solo si cambia. Queda fija aunque se re-escanee.
 - `nota`: **formato fijo**, corto y en español, una cosa por renglón (`\n` en el JSON):
 
   ```
-  VEREDICTO: REAL | NO-PAGA | FALSO-POSITIVO | DUDOSO
+  VEREDICTO: REAL-REPORTABLE | REAL-NO-PAGA | FALSO-POSITIVO | DUDOSO
   Tipo de repo: servicio expuesto | librería | herramienta local / CLI (+ qué es, en 2-3 palabras)
   Línea: qué hace realmente esa línea (o FUERA DE ALCANCE: <regla del scope>)
   Atacante / Input / Ganancia: quién / de dónde viene el dato / qué gana
+  No paga porque: una línea                  <- solo si es REAL-NO-PAGA
   Falta verificar: archivo + función          <- solo si es DUDOSO
   ```
 
-  Si es REAL, al final del renglón "Atacante / Input / Ganancia" agrego la severidad con su
+  Si es REAL-REPORTABLE, al final del renglón "Atacante / Input / Ganancia" agrego la severidad con su
   motivo y el arreglo en una línea. Nada de párrafos largos.
 
 ### 5. Aplicar y mostrar
@@ -216,7 +244,7 @@ runa reporte --repo <nombre> --ocultar-fp
 
 `aplicar` valida cada decisión (id, estado y severidad válidos) y avisa los errores sin
 frenar las demás. Al final le muestro al usuario una tabla corta: id · dónde · veredicto ·
-severidad, y cuántos quedaron confirmados / falsos positivos / dudosos.
+severidad, y cuántos quedaron confirmados (reportables) / no-paga / falsos positivos / dudosos.
 
 ## Modo no interactivo (lanzado desde la web con `claude -p`)
 

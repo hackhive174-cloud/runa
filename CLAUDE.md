@@ -38,7 +38,7 @@ Hermana de **mirador** (`..\mirador`, clon de Burp), pero separada:
   como el export de la Fase 5, va en una función reutilizable, no dentro de `__main__.py`).
 - **Protocolo de hallazgos** (contrato estable, ver SPEC.md): `id, archivo, linea, regla,
   severidad, categoria, fragmento, estado, nota_ia, origen_repo`.
-- Export de hallazgos confirmados: al formato que YA usa el bug-bounty-assistant
+- Export de hallazgos `confirmado` (= real **y reportable**; nunca `no-paga`): al formato que YA usa el bug-bounty-assistant
   (`findings/<programa>/`, skill `report-builder`). No inventar formato propio.
 
 ## Convenciones
@@ -65,7 +65,7 @@ $env:PYTHONUTF8=1
                                    # también deja armado reportes\runa-<repo>.html
 
 # Regenerar el reporte HTML desde la base y abrirlo (Fase 2/3)
-.\runa.bat reporte [--repo R] [--ocultar-fp] [--estado E,E] [--severidad S,S] [--no-abrir] [--salida x.html]
+.\runa.bat reporte [--repo R] [--ocultar-fp (oculta FP y no-paga)] [--estado E,E] [--severidad S,S] [--no-abrir] [--salida x.html]
 
 # Triage (Fase 3): ver ids y marcar estado (nuevo / revisado / confirmado / no-paga / falso-positivo)
 # confirmado = real Y reportable (lo único que se exporta) · no-paga = real pero no se paga · falso-positivo = no es real

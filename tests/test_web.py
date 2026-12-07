@@ -98,6 +98,29 @@ class TestWeb(ConAssistantTemporal, unittest.IsolatedAsyncioTestCase):
             user.find(marker="filtro-bandeja").elements.pop().value = "todas"
             await user.should_see("8 hallazgo(s)")
 
+    async def test_marcar_no_paga_y_ocultar(self):
+        # Marcar no-paga desde el panel "Marcar" de la web
+        async with user_simulation(self.web.raiz) as user:
+            await user.open("/")
+            user.find(marker="tabla").trigger("rowClick", [None, {"id": ID_SQLI_PY}])
+            await user.should_see("cursor.execute", kind=ui.label)
+            user.find(marker="marcar-estado").elements.pop().value = "no-paga"
+            user.find(marker="marcar-nota").elements.pop().value = "REAL-NO-PAGA. hardening"
+            user.find("Guardar").click()
+            await user.should_see("Guardado en runa.db")
+            await user.should_see("8 hallazgo(s) · no-paga: 1 · nuevo: 7")   # contado aparte
+
+            # "Ocultar FP y no-paga" (igual que --ocultar-fp del reporte)
+            user.find(marker="ocultar-fp").elements.pop().value = True
+            await user.should_see("7 hallazgo(s) · nuevo: 7")
+            tabla = user.find(marker="tabla").elements.pop()
+            self.assertNotIn(ID_SQLI_PY, [r["id"] for r in tabla.rows])
+            user.find(marker="ocultar-fp").elements.pop().value = False
+            await user.should_see("8 hallazgo(s) · no-paga: 1 · nuevo: 7")
+
+        f = self.fila(ID_SQLI_PY)
+        self.assertEqual((f["estado"], f["nota_ia"]), ("no-paga", "REAL-NO-PAGA. hardening"))
+
     async def test_limpiar_borra_solo_lo_filtrado(self):
         base.marcar(self.conexion, ID_SQLI_PY, "falso-positivo")
         async with user_simulation(self.web.raiz) as user:

@@ -153,7 +153,7 @@ def _estados_html(hallazgos, ocultos, secundarios=0, bandeja=None):
               for e, n in sorted(conteo.items(), key=lambda par: ESTADOS.index(par[0])
                                  if par[0] in ESTADOS else 99)]
     if ocultos:
-        partes.append(f'<span class="ocultos">{ocultos} falso(s) positivo(s) oculto(s)</span>')
+        partes.append(f'<span class="ocultos">{ocultos} oculto(s) (falso-positivo / no-paga)</span>')
     if secundarios:
         partes.append(f'<span class="ocultos">{secundarios} fuera de la bandeja {_e(bandeja or "principal")} '
                       f'(ver todo: <code>runa reporte --bandeja todas</code>)</span>')
@@ -214,9 +214,13 @@ def generar_html(hallazgos, titulo="runa — reporte", fecha=None, ocultos=0, se
 """
 
 
+# Lo que --ocultar-fp saca de la vista: lo que no es real y lo real que no se paga
+ESTADOS_OCULTABLES = ("falso-positivo", "no-paga")
+
+
 def sin_falsos_positivos(hallazgos):
-    """Saca los marcados como falso-positivo. Devuelve (los que quedan, cuántos se sacaron)."""
-    quedan = [h for h in hallazgos if h.get("estado") != "falso-positivo"]
+    """Saca los falso-positivo y los no-paga (--ocultar-fp). Devuelve (los que quedan, cuántos se sacaron)."""
+    quedan = [h for h in hallazgos if h.get("estado") not in ESTADOS_OCULTABLES]
     return quedan, len(hallazgos) - len(quedan)
 
 
@@ -272,13 +276,13 @@ small { color: #7a8396; font-weight: 400; }
 .estado-confirmado { background: #c62828; color: #fff; border-color: #c62828; }
 .estado-revisado { background: #e3f2fd; color: #1565c0; border-color: #90caf9; }
 .estado-falso-positivo { text-decoration: line-through; }
-.estado-no-paga { background: #fff3e0; color: #e65100; border-color: #ffcc80; }
+.estado-no-paga { background: #eceff1; color: #607d8b; border-color: #b0bec5; }
 .estados { font-size: 13px; color: #5b6478; margin: -8px 0 18px; display: flex; gap: 8px;
            align-items: center; flex-wrap: wrap; }
 .estados .estado { margin-left: 0; }
 .ocultos { font-style: italic; }
 /* Un falso positivo que se muestra (sin --ocultar-fp) queda apagado */
-.hallazgo:has(.estado-falso-positivo) { opacity: .55; }
+.hallazgo:has(.estado-falso-positivo), .hallazgo:has(.estado-no-paga) { opacity: .55; }
 .regla { font-size: 13px; color: #5b6478; margin-top: 8px; }
 details { font-size: 13px; color: #5b6478; margin-top: 4px; }
 details ul { margin: 4px 0; }

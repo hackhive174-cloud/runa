@@ -585,8 +585,7 @@ y en `runa-abc123\extra.md` fueron **negados**. Tu `findings\` real no se tocó.
 Necesitás un hallazgo **confirmado** de un repo que esté en `in_scope_source_code` del
 `scope\<P>.scope.json` del assistant (ej.: confirmados de `ms` y un scope de vercel en el assistant).
 ```powershell
-.
-una.bat web
+.\runa.bat web
 ```
 - [ ] Mis reportes → Programa → **Generar reporte** → en el log aparecen, en orden:
       - `Exportados a findings/P: N`;
@@ -609,8 +608,7 @@ Al terminar de analizar, se borra lo que ya no querés ver en la base:
   - Con Estado = falso-positivo, borra solo esos.
   - Antes pide confirmación, dice cuántos son y avisa si hay confirmados (para que generes el reporte antes).
   - Si hay un trabajo corriendo, no deja borrar.
-- **Consola:** `.
-una.bat borrar [--repo R] [--estado E] [--severidad S]` solo dice cuántos borraría;
+- **Consola:** `.\runa.bat borrar [--repo R] [--estado E] [--severidad S]` solo dice cuántos borraría;
   con `--si` los borra.
 - **Qué NO se borra:** los programas/scope, los reportes HTML de `reportes\` y lo exportado al
   bug-bounty-assistant (`findings\`). No se puede deshacer.
@@ -643,8 +641,7 @@ vercel descartados por la org: los 6 "FUERA DE ALCANCE" que hay son de better-au
 - **Resumen final:** una línea por repo, `✓ owner/repo: N hallazgos, M nuevos (X min)` o `✗ … ERROR`.
 
 - [ ] Tests: `OK (skipped=1)`, 146 tests.
-- [ ] `.
-una.bat contexto --repo vercel__ms` (después de un Run de ms) → "asset propio, en scope" y
+- [ ] `.\runa.bat contexto --repo vercel__ms` (después de un Run de ms) → "asset propio, en scope" y
       "las exclusiones de la org … **NO** se aplican".
 - [ ] Run de 2 repos chicos (ms y async-sema) → barra 0/2 → 1/2 → 2/2, latido si tarda más de
       un minuto, y el resumen al final.
@@ -894,16 +891,53 @@ Se escanea el mismo objetivo con 6 nombres distintos. Así la regla del `cli.js`
   real → `falso-positivo`, como siempre.
 - `runa reglas`: columna `no-paga`. "reales" = confirmado + no-paga. El % FP solo cuenta los falsos
   positivos, así que una regla que encuentra bugs reales pero no pagos no se silencia.
-- Reporte HTML: etiqueta naranja `no-paga`. `--ocultar-fp` no lo oculta (es real).
 - Web: aparece en los filtros y en "Marcar" (sale de la misma lista `base.ESTADOS`).
 
-- [ ] Tests: `OK (skipped=1)`, 189 tests (5 nuevos en `test_no_paga.py`).
-- [ ] `.
-una.bat marcar <id> --estado no-paga --nota "NO-PAGA. FUERA DE ALCANCE: ..."` → `runa listar --estado no-paga` lo muestra.
-- [ ] `.
-una.bat exportar --programa <P>` no lo exporta (solo confirmados).
+### Segunda vuelta (2026-12-07): no-paga gris, oculto con --ocultar-fp, veredictos de la skill
+
+Cambios:
+- **Reporte HTML:** `no-paga` en **gris** y apagado como los FP. En "Estados:" se cuenta aparte
+  (`no-paga: N`). **`--ocultar-fp` ahora oculta también los no-paga** (dice "N oculto(s)
+  (falso-positivo / no-paga)").
+- **Web:** el estado tiene color en la tabla y en el detalle (no-paga gris y apagado). Hay un
+  tilde nuevo, **"Ocultar FP y no-paga"**, que hace lo mismo que `--ocultar-fp`.
+- **Skill:** veredictos `REAL-REPORTABLE` (→ confirmado) · `REAL-NO-PAGA` (→ no-paga) ·
+  `FALSO-POSITIVO` · `DUDOSO`.
+  - Regla 6: "¿Esto lo paga un programa de bug bounty?". Van directo a no-paga, salvo impacto
+    concreto: Actions sin pinear por SHA, dependencias viejas sin exploit en este código, headers y
+    "best practice", supply chain que exige comprometer antes a un tercero, fuera de scope.
+  - Línea "No paga porque: …".
+  - Agrupa: la misma regla con el mismo patrón se revisa una vez y se aplica a todos los ids.
+- **Base real:** se hizo backup en `datos\runa.db.bak-20261207-2018`. Los **37 confirmados** de
+  `github-actions-mutable-action-tag` pasaron a `no-paga`, con la nota "Actions sin pinear por SHA:
+  hardening, requiere comprometer antes a un tercero. No pagable.". Quedan **0 confirmados**.
+  Antes: nuevo 7, no-paga 30, confirmado 37. Después: nuevo 7, no-paga 67.
+
+Pruebas:
+- [ ] Tests: `OK (skipped=1)`, 202 tests (incluye `test_web.TestWeb.test_marcar_no_paga_y_ocultar`).
+- [ ] **(a) Marcar no-paga por CLI:**
+      `.\runa.bat marcar <id> --estado no-paga --nota "REAL-NO-PAGA. No paga porque: ..."`.
+      Después, `.\runa.bat listar --estado no-paga` lo muestra.
+- [ ] **(a) Marcar no-paga por web:** `.\runa.bat web` → click en un hallazgo → panel Marcar →
+      Estado `no-paga` + nota → Guardar.
+      - Arriba dice `... · no-paga: 1 · ...`.
+      - La etiqueta del estado aparece gris y apagada.
+- [ ] **(b) Reporte:** `.\runa.bat reporte --repo <R>`.
+      - En "Estados:" aparece `no-paga: N` en gris.
+      - Las tarjetas no-paga se ven apagadas.
+- [ ] **(b) Ocultar:** `.\runa.bat reporte --repo <R> --ocultar-fp`.
+      - Los no-paga desaparecen.
+      - Dice `N oculto(s) (falso-positivo / no-paga)`.
+      - En la web, el tilde "Ocultar FP y no-paga" hace lo mismo.
+- [ ] **(c) Export:** `.\runa.bat exportar --programa <P>` exporta **solo confirmados**. Ningún
+      `runa-<id>` de un no-paga aparece en `findings\<P>\`. Hay un test: `test_no_paga`.
+      Con la base actual (0 confirmados) dice que no hay nada para exportar.
+- [ ] Re-revisar con IA un workflow con un Action sin pinear → `REAL-NO-PAGA` con "No paga
+      porque: …".
 - [ ] Re-revisar con IA un hallazgo real de una carpeta fuera de scope (ej. ejemplos/docs de
       better-auth) → queda `no-paga`, no `falso-positivo`.
+- Para volver atrás la migración, cerrá la web y copiá `datos\runa.db.bak-20261207-2018` sobre
+  `datos\runa.db`.
 
 ---
 

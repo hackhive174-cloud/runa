@@ -45,10 +45,15 @@ class TestNoPaga(ConAssistantTemporal):
         r = next(x for x in bandejas.estadisticas(self.conexion) if x["regla"] == regla)
         self.assertEqual((r["reales"], r["no_paga"], r["fp"], r["pct_fp"]), (1, 1, 0, 0))
 
-    def test_reporte_lo_muestra_y_no_lo_oculta_como_fp(self):
+    def test_reporte_lo_muestra_gris_y_ocultar_fp_lo_oculta(self):
         base.marcar(self.conexion, ID_SQLI_PY, "no-paga")
-        lista, ocultos = reporte.sin_falsos_positivos(base.listar(self.conexion))
-        self.assertEqual(ocultos, 0)
-        html = reporte.generar_html(lista)
+        todos = base.listar(self.conexion)
+        # Sin --ocultar-fp: aparece con su propio color (gris) y contado aparte en el resumen
+        html = reporte.generar_html(todos)
         self.assertIn('class="estado estado-no-paga"', html)
         self.assertIn(".estado-no-paga", html)
+        self.assertIn('<span class="estado estado-no-paga">no-paga: 1</span>', html)
+        # --ocultar-fp: también esconde los no-paga
+        lista, ocultos = reporte.sin_falsos_positivos(todos)
+        self.assertEqual(ocultos, 1)
+        self.assertNotIn(ID_SQLI_PY, [h["id"] for h in lista])

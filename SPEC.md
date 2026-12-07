@@ -50,7 +50,10 @@ entre las capas y con el asistente de HackerOne):
 - `fragmento` — las líneas de código relevantes
 - `estado` — nuevo / revisado / confirmado / no-paga / falso-positivo
   - `confirmado`: real **y reportable** (lo único que exporta la Fase 5)
-  - `no-paga`: real, pero ningún programa lo paga (fuera de alcance, clase de bug excluida)
+  - `no-paga`: real, pero ningún programa lo paga (fuera de alcance, clase de bug excluida:
+    Actions sin pinear por SHA, dependencias viejas sin exploit, headers / best practice,
+    supply chain que exige comprometer antes a un tercero). Gris y apagado en reporte y web;
+    `--ocultar-fp` (y en la web "Ocultar FP y no-paga") lo oculta junto con los FP. **Nunca se exporta.**
   - `falso-positivo`: no es real
 - `nota_ia` — explicación de la revisión IA (se completa en la capa 3)
 - `origen_repo` — de qué repo/commit salió
@@ -120,7 +123,7 @@ severidad y categoría, con el fragmento de código. Se abre en el navegador.
 
 ### Fase 3 — Triage (marcar estado)
 
-Poder marcar cada hallazgo: confirmado / falso-positivo / revisado. Que el estado
+Poder marcar cada hallazgo: confirmado / no-paga / falso-positivo / revisado. Que el estado
 se guarde. Filtrar por estado y severidad.
 ✅ "Marco un hallazgo como falso-positivo y queda guardado."
 
@@ -129,12 +132,16 @@ se guarde. Filtrar por estado y severidad.
 Un skill que: lee los hallazgos "nuevos" de la base, arma el contexto (fragmento +
 archivo), y deja que Claude Code los revise y escriba `nota_ia` + ajuste de
 severidad. SIN API: corre dentro de Claude Code.
+Veredictos: REAL-REPORTABLE (→ confirmado) · REAL-NO-PAGA (→ no-paga, con "No paga porque: …")
+· FALSO-POSITIVO · DUDOSO (→ revisado). Última pregunta: "¿Esto lo paga un programa de bug bounty?".
+Hallazgos con la misma regla y el mismo patrón se revisan una vez y el veredicto se aplica al grupo.
 ✅ "Le paso los hallazgos al skill y vuelve con explicaciones y falsos-positivos
 descartados."
 
 ### Fase 5 — Export al bug-bounty-assistant
 
-Comando `runa exportar --programa <nombre>`: escribe los hallazgos **confirmados**
+Comando `runa exportar --programa <nombre>`: escribe **solo** los hallazgos `confirmado`
+(real y reportable; **nunca** `no-paga`, falso-positivo ni revisado)
 en `findings/<programa>/` del bug-bounty-assistant, con el formato que su skill
 `report-builder` ya espera (y respetando su `scope/<programa>.scope.json`).
 NO inventar un formato nuevo: antes de programar, leer el report-builder y copiar

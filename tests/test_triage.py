@@ -105,7 +105,7 @@ class TestReporteSinFP(ConBaseTemporal):
         self.assertEqual((len(quedan), ocultos), (7, 1))
         html = reporte.generar_html(quedan, ocultos=ocultos)
         self.assertNotIn(ID_SECRET_KEY, html)
-        self.assertIn("1 falso(s) positivo(s) oculto(s)", html)
+        self.assertIn("1 oculto(s) (falso-positivo / no-paga)", html)
         self.assertEqual(html.count('<article class="hallazgo"'), 7)
         # Sigue en la base
         self.assertEqual(len(base.listar(self.conexion)), 8)
@@ -147,7 +147,7 @@ class TestComandos(ConBaseTemporal):
         ruta_html = self.carpeta_tmp / "r.html"
         codigo, texto = self.correr("reporte", "--ocultar-fp", "--no-abrir", "--salida", str(ruta_html))
         self.assertEqual(codigo, 0)
-        self.assertIn("7 hallazgos (1 falso(s) positivo(s) oculto(s))", texto)
+        self.assertIn("7 hallazgos (1 oculto(s) (falso-positivo / no-paga))", texto)
         self.assertNotIn(ID_SECRET_KEY, ruta_html.read_text(encoding="utf-8"))
 
     def test_marcar_varios_y_uno_malo(self):

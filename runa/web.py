@@ -17,7 +17,8 @@ from pathlib import Path
 
 from nicegui import app, run as nicegui_run, ui
 
-from runa import bandejas, base, contexto, corrida, github_org, ia, limpieza, panel, reportar, scope_h1, trabajos
+from runa import (bandejas, base, contexto, corrida, github_org, ia, limpieza, panel, reportar, reporte,
+                  scope_h1, trabajos)
 from runa.config import PUERTO_WEB
 
 # Rutas: las fija iniciar() (None = las de siempre: datos/runa.db y ../bug-bounty-assistant).
@@ -27,6 +28,9 @@ _CARPETA_ASSISTANT = None
 
 COLORES_SEVERIDAD = {"crítica": "red-10", "alta": "red-6", "media": "orange-7",
                      "baja": "blue-6", "info": "grey-6"}
+# no-paga = real pero ningún programa lo paga: gris y apagado, igual que los falsos positivos
+COLORES_ESTADO = {"nuevo": "blue-grey-6", "revisado": "blue-6", "confirmado": "red-8",
+                  "no-paga": "grey-5", "falso-positivo": "grey-5"}
 
 COLUMNAS = [
     {"name": "severidad", "label": "Severidad", "field": "severidad", "sortable": True, "align": "left"},
@@ -85,7 +89,10 @@ def _pestana_hallazgos():
         f_sev = ui.select(base.SEVERIDADES, multiple=True, value=[], label="Severidad") \
             .classes("w-72").props("use-chips").mark("filtro")
         # Bandejas: la principal es lo que vale revisar; la secundaria = audit / confianza LOW / silenciadas
-        f_bandeja = ui.select(bandejas.BANDEJAS, value=bandejas.PRINCIPAL, label="Bandeja")             .classes("w-36").mark("filtro-bandeja")
+        f_bandeja = ui.select(bandejas.BANDEJAS, value=bandejas.PRINCIPAL, label="Bandeja") \
+            .classes("w-36").mark("filtro-bandeja")
+        # Igual que --ocultar-fp del reporte: esconde falsos positivos y no-paga
+        f_ocultar = ui.checkbox("Ocultar FP y no-paga").mark("ocultar-fp")
         ui.button("Recargar", icon="refresh", on_click=lambda: recargar(forzar=True)).props("flat")
         ui.button("Limpiar", icon="delete_sweep", color="red",
                   on_click=lambda: limpiar()).props("flat").mark("limpiar")
@@ -103,6 +110,12 @@ def _pestana_hallazgos():
         with division.before:
             tabla = ui.table(columns=COLUMNAS, rows=[], row_key="id", pagination=25) \
                 .classes("w-full").props("dense flat").mark("tabla")
+            # Estado con su color; falso-positivo y no-paga apagados
+            tabla.add_slot("body-cell-estado", """
+                <q-td :props="props">
+                  <q-badge :color="%s[props.value] || 'grey-8'" :label="props.value"
+                           :style="['falso-positivo', 'no-paga'].includes(props.value) ? 'opacity: .55' : ''" />
+                </q-td>""" % str(COLORES_ESTADO).replace('"', "'"))
         with division.after:
             detalle = ui.column().classes("w-full pl-4 gap-2")
 
@@ -111,6 +124,8 @@ def _pestana_hallazgos():
         filas, estado["fuera"] = _leer_bandeja(repo, f_estado.value, f_sev.value, f_bandeja.value)
         if f_programa.value != "(todos)":
             filas = panel.filtrar(filas, estado["progs"].get(f_programa.value, []))
+        if f_ocultar.value:
+            filas = [f for f in filas if f["estado"] not in reporte.ESTADOS_OCULTABLES]
         return filas
 
     def actualizar_opciones():
@@ -146,7 +161,7 @@ def _pestana_hallazgos():
                 return
             _dibujar_detalle(h, al_guardar=lambda: recargar(forzar=True))
 
-    for control in (f_programa, f_repo, f_estado, f_sev, f_bandeja):
+    for control in (f_programa, f_repo, f_estado, f_sev, f_bandeja, f_ocultar):
         control.on_value_change(lambda _: recargar(forzar=True))
     tabla.on("rowClick", lambda e: mostrar(e.args[1]["id"]))
     with detalle:
@@ -204,7 +219,8 @@ def _pestana_hallazgos():
             ui.notify("No hay hallazgos en estado 'nuevo' con ese repo/severidad.", type="warning")
             return
         carpetas = sorted({h["carpeta"] for h in pendientes if h.get("carpeta")})
-        nombre = f"Revisar con IA: {len(pendientes)} nuevo(s)" + (f" de {repo}" if repo else "") +             ("" if bandeja == bandejas.PRINCIPAL else " (con la bandeja secundaria)")
+        nombre = f"Revisar con IA: {len(pendientes)} nuevo(s)" + (f" de {repo}" if repo else "") + \
+            ("" if bandeja == bandejas.PRINCIPAL else " (con la bandeja secundaria)")
         ruta_base = _RUTA_BASE
         try:
             trabajos.GESTOR.lanzar(nombre, lambda ctx: ia.revisar(ctx, repo, severidades, carpetas, ruta_base,
@@ -227,13 +243,14 @@ def _dibujar_detalle(h, al_guardar):
     color = COLORES_SEVERIDAD.get(h["severidad"], "grey-6")
     with ui.row().classes("items-center gap-2"):
         ui.badge(h["severidad"], color=color)
-        ui.badge(h["estado"], color="grey-8")
+        ui.badge(h["estado"], color=COLORES_ESTADO.get(h["estado"], "grey-8"))
         ui.label(f"{h['categoria']} · {h['archivo']}:{h['linea']}").classes("text-base font-medium")
     ui.label(f"id {h['id']} · repo {h.get('origen_repo', '')} · regla {h['regla']}").classes("text-xs text-gray-500")
     if h.get("severidad_semgrep") and h["severidad_semgrep"] != h["severidad"]:
         ui.label(f"severidad ajustada (Semgrep: {h['severidad_semgrep']})").classes("text-xs text-gray-500")
     if h.get("bandeja"):
-        ui.label(f"bandeja {h['bandeja']}" + (f": {h['motivo_bandeja']}" if h.get("motivo_bandeja") else ""))             .classes("text-xs text-gray-500").mark("detalle-bandeja")
+        ui.label(f"bandeja {h['bandeja']}" + (f": {h['motivo_bandeja']}" if h.get("motivo_bandeja") else "")) \
+            .classes("text-xs text-gray-500").mark("detalle-bandeja")
     if h.get("mensaje"):
         ui.label(h["mensaje"]).classes("text-xs text-gray-700")
 
@@ -441,7 +458,8 @@ def _pestana_scope():
                 .classes("w-full").props("dense flat wrap-cells").mark("tabla-repos")
             with ui.row().classes("items-center gap-3"):
                 ui.button("Run", icon="play_arrow", on_click=lambda: run(tabla.selected)).mark("run")
-                ui.button("Borrar repo", icon="delete", color="red", on_click=lambda: borrar_repo(tabla.selected))                     .props("flat").mark("borrar-repo")
+                ui.button("Borrar repo", icon="delete", color="red", on_click=lambda: borrar_repo(tabla.selected)) \
+                    .props("flat").mark("borrar-repo")
                 ui.label().bind_text_from(tabla, "selected", lambda s: f"{len(s)} tildado(s)").classes("text-sm")
                 # Flujo de a un repo: escanear y revisar con IA cada uno antes de pasar al siguiente
                 casilla = ui.checkbox("Revisar con IA después de cada repo").bind_value(opciones_run, "revisar") \
@@ -491,7 +509,8 @@ def _pestana_scope():
                                                   carpeta_assistant=_CARPETA_ASSISTANT))
 
             ui.checkbox(f"Borrar también los exportados en findings/{programa}/ del bug-bounty-assistant "
-                        "y los reportes generados (report.md)", on_change=lambda _: actualizar_resumen())                 .bind_value(opciones, "exportados").mark("cerrar-exportados")
+                        "y los reportes generados (report.md)", on_change=lambda _: actualizar_resumen()) \
+                .bind_value(opciones, "exportados").mark("cerrar-exportados")
             ui.label("No se puede deshacer. Para confirmar, escribí el nombre del programa:").classes("text-sm")
             nombre = ui.input(placeholder=programa).classes("w-64").mark("cerrar-nombre")
             with ui.row().classes("w-full justify-end"):
@@ -508,7 +527,8 @@ def _pestana_scope():
                     dialogo.close()
                     _ejecutar(plan)
 
-                boton = ui.button("Cerrar programa", icon="delete_forever", color="red", on_click=confirmar)                     .mark("cerrar-confirmar")
+                boton = ui.button("Cerrar programa", icon="delete_forever", color="red", on_click=confirmar) \
+                    .mark("cerrar-confirmar")
                 boton.bind_enabled_from(nombre, "value", lambda v: (v or "").strip() == programa)
             actualizar_resumen()
         dialogo.open()
@@ -529,7 +549,8 @@ def _pestana_scope():
             with ui.row().classes("w-full justify-end"):
                 ui.button("Volver", on_click=dialogo.close).props("flat")
                 ui.button("Borrar", icon="delete", color="red",
-                          on_click=lambda: (dialogo.close(), None if _ocupado() else _ejecutar(plan)))                     .mark("borrar-repo-confirmar")
+                          on_click=lambda: (dialogo.close(), None if _ocupado() else _ejecutar(plan))) \
+                    .mark("borrar-repo-confirmar")
         dialogo.open()
 
     async def ver_repos_org(org):
@@ -768,7 +789,8 @@ def raiz():
             oscuro.value = e.value
             app.storage.general["modo_oscuro"] = bool(e.value)
 
-        ui.switch("Modo oscuro", value=oscuro.value, on_change=cambiar_modo)             .props("dense color=white keep-color").classes("text-sm").mark("modo-oscuro")
+        ui.switch("Modo oscuro", value=oscuro.value, on_change=cambiar_modo) \
+            .props("dense color=white keep-color").classes("text-sm").mark("modo-oscuro")
     with ui.tab_panels(pestanas, value="hallazgos").classes("w-full"):
         with ui.tab_panel("hallazgos"):
             _pestana_hallazgos()

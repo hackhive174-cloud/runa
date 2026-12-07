@@ -64,7 +64,7 @@ def comando_escanear(argumentos):
     parser.add_argument("--base", help="ruta de la base SQLite (por defecto datos/runa.db)")
     parser.add_argument("--origen", help="nombre para origen_repo (por defecto: carpeta@commit)")
     parser.add_argument("--abrir", action="store_true", help="abrir el reporte al terminar")
-    parser.add_argument("--ocultar-fp", action="store_true", help="el reporte sin falsos positivos")
+    parser.add_argument("--ocultar-fp", action="store_true", help="el reporte sin falsos positivos ni no-paga")
     parser.add_argument("--todo", action="store_true",
                         help="escanear también ejemplos, docs y tests (por defecto se saltean: "
                              + ", ".join(EXCLUIR_RUIDO) + ")")
@@ -349,7 +349,7 @@ def comando_reporte(argumentos):
                                      description="Genera el reporte HTML desde la base (sin escanear).")
     parser.add_argument("--repo", help="solo los hallazgos de este repo (nombre de carpeta)")
     parser.add_argument("--ocultar-fp", action="store_true",
-                        help="no mostrar los marcados como falso-positivo (siguen en la base)")
+                        help="no mostrar los falso-positivo ni los no-paga (siguen en la base)")
     parser.add_argument("--estado", help="solo estos estados (con coma)")
     parser.add_argument("--severidad", help="solo estas severidades (con coma)")
     parser.add_argument("--base", help="ruta de la base SQLite (por defecto datos/runa.db)")
@@ -374,7 +374,7 @@ def comando_reporte(argumentos):
 
     ruta = reporte.escribir(lista, ruta=args.salida, nombre_repo=args.repo, ocultos=ocultos,
                             secundarios=secundarios, bandeja=args.bandeja)
-    extra = f" ({ocultos} falso(s) positivo(s) oculto(s))" if ocultos else ""
+    extra = f" ({ocultos} oculto(s) (falso-positivo / no-paga))" if ocultos else ""
     if secundarios:
         extra += f" ({secundarios} fuera de la bandeja {args.bandeja}: --bandeja todas)"
     print(f"runa: reporte con {len(lista)} hallazgos{extra} -> {ruta}")
