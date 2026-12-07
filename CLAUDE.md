@@ -76,7 +76,11 @@ $env:PYTHONUTF8=1
 .\runa.bat aplicar datos\revisiones\revision-AAAAMMDD-HHMM.json             # lo que escribe la IA
 
 # Limpiar el historial de hallazgos (sin --si solo cuenta). En la web: botón Limpiar (borra lo filtrado)
-.una.bat borrar [--repo R] [--estado E,E] [--severidad S,S] --si
+.\runa.bat borrar [--repo R] [--estado E,E] [--severidad S,S] --si
+
+# Cerrar un programa terminado: repos clonados + hallazgos + scope + reportes HTML (sin --si pide
+# escribir el nombre). En la web: Scope + Run -> "Cerrar programa"; y "Borrar repo" para uno suelto
+.\runa.bat borrar --programa <P> [--incluir-exportados] [--si]
 
 # Export (Fase 5): confirmados -> ..\bug-bounty-assistant\findings\<P>\runa-<id>\ (finding.json + codigo.txt)
 .\runa.bat exportar --programa <P> [--repo R] [--assistant ruta]   # scope: scope\<P>.scope.json del assistant, o si no existe el CSV de <P> importado en runa.db (solo repos que pagan)
@@ -102,6 +106,8 @@ mata el proceso; `GESTOR` único) · `corrida.py` (botón Run: clonar/actualizar
 `claude auth status` = claude.ai; flags verificadas en la doc oficial, ver PRUEBAS.md 6c) ·
 `reportar.py` (botón "Generar reporte": `exportar()` + `claude -p "/report-builder ..."` con cwd = assistant,
 solo puede escribir `Edit(./findings/<P>/runa-*/report.md)`, sin Bash ni red; no pisa report.md salvo "rehacer") ·
+`limpieza.py` (Cerrar programa / Borrar repo: plan → resumen → borrar; solo adentro de repos/, reportes/,
+datos/ y findings/<P>/runa-*; si falla el disco la base no se toca; la base va en una transacción) ·
 `__main__.py` (CLI). `runa contexto` muestra el "Alcance según el scope" (instruction del CSV). Tablas de `runa.db`: `hallazgos`, `programas`, `scope`.
 Ejemplo real de CSV: `ejemplos/scopes_vercel.csv` (lo usan los tests).
 Skill de la capa IA: `.claude/skills/revisar-hallazgos/SKILL.md`. La IA escribe en la base

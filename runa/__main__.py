@@ -359,7 +359,8 @@ def comando_reporte(argumentos):
 
 
 def comando_borrar(argumentos):
-    """runa borrar [--repo R] [--estado E] [--severidad S] --si : limpia hallazgos de la base."""
+    """runa borrar [--repo R] [--estado E] [--severidad S] --si : limpia hallazgos de la base.
+    runa borrar --programa P [--incluir-exportados] [--si] : cierra un programa (limpieza.py)."""
     parser = argparse.ArgumentParser(
         prog="runa borrar",
         description="Borra hallazgos de la base (todos, o los que cumplan los filtros). No se puede deshacer. "
@@ -367,9 +368,20 @@ def comando_borrar(argumentos):
     parser.add_argument("--repo", help="solo este repo (nombre de carpeta)")
     parser.add_argument("--estado", help="solo estos estados (con coma)")
     parser.add_argument("--severidad", help="solo estas severidades (con coma)")
+    parser.add_argument("--programa", help="CERRAR un programa: sus repos clonados, hallazgos, scope y "
+                                           "reportes HTML (no toca otros programas)")
+    parser.add_argument("--incluir-exportados", action="store_true",
+                        help="con --programa: borrar también findings/<programa>/runa-* del assistant")
+    parser.add_argument("--assistant", help="carpeta del bug-bounty-assistant (por defecto ..\bug-bounty-assistant)")
     parser.add_argument("--si", action="store_true", help="confirmar el borrado")
     parser.add_argument("--base", help="ruta de la base SQLite (por defecto datos/runa.db)")
     args = parser.parse_args(argumentos)
+    if args.programa:
+        if args.repo or args.estado or args.severidad:
+            parser.error("--programa va solo (cierra todo el programa): no se combina con --repo/--estado/--severidad")
+        return _cerrar_programa(args)
+    if args.incluir_exportados:
+        parser.error("--incluir-exportados va con --programa")
     estados, severidades = _lista_de(args.estado), _lista_de(args.severidad)
     _validar(estados, base.ESTADOS, "estado")
     _validar(severidades, base.SEVERIDADES, "severidad")
@@ -385,6 +397,34 @@ def comando_borrar(argumentos):
             return 0
         print(f"Borrados {base.borrar_hallazgos(conexion, ids)} hallazgo(s) de la base.")
         return 0
+    finally:
+        conexion.close()
+
+
+def _cerrar_programa(args):
+    """runa borrar --programa P: resumen, confirmación (escribir el nombre) y borrado."""
+    from runa import exportar, limpieza
+    conexion = base.conectar(args.base)
+    try:
+        try:
+            plan = limpieza.plan_programa(conexion, args.programa, args.incluir_exportados,
+                                          carpeta_assistant=args.assistant, ruta_base=args.base)
+        except (limpieza.ErrorLimpieza, exportar.ErrorExportar) as error:
+            print(f"Error: {error}", file=sys.stderr)
+            return 1
+        print(f"Cerrar programa {args.programa}")
+        print(limpieza.resumen(plan))
+        if not args.si:
+            try:
+                escrito = input(f"Para confirmar escribí el nombre del programa ({args.programa}): ")
+            except EOFError:
+                escrito = ""
+            if escrito.strip() != args.programa:
+                print("Cancelado: no se borró nada.")
+                return 1
+        resultado = limpieza.ejecutar(conexion, plan)
+        print(limpieza.informe(resultado))
+        return 0 if not resultado["fallos"] else 1
     finally:
         conexion.close()
 

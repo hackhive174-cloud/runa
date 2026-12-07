@@ -159,11 +159,17 @@ def guardar_programa(conexion, programa, filas, archivo=""):
     conexion.commit()
 
 
-def borrar_programa(conexion, programa):
-    """Saca un programa y su scope (los hallazgos y los repos clonados no se tocan)."""
-    conexion.execute("DELETE FROM scope WHERE programa = ?", (programa,))
-    conexion.execute("DELETE FROM programas WHERE nombre = ?", (programa,))
-    conexion.commit()
+def borrar_programa(conexion, programa, ids_hallazgos=()):
+    """Saca un programa, su scope y (si se pasan) esos hallazgos, en UNA transacción:
+    si algo falla, no se borra nada. Devuelve cuántos hallazgos borró.
+
+    Qué hallazgos son del programa lo decide limpieza.plan_programa (Cerrar programa).
+    """
+    with conexion:
+        borrados = _borrar_ids(conexion, ids_hallazgos)
+        conexion.execute("DELETE FROM scope WHERE programa = ?", (programa,))
+        conexion.execute("DELETE FROM programas WHERE nombre = ?", (programa,))
+    return borrados
 
 
 def listar_programas(conexion):
@@ -220,13 +226,18 @@ def borrar_hallazgos(conexion, ids):
     No toca los programas/scope, los reportes HTML ni lo exportado al assistant.
     Devuelve cuántos borró. No se puede deshacer.
     """
+    with conexion:
+        return _borrar_ids(conexion, ids)
+
+
+def _borrar_ids(conexion, ids):
+    """DELETE de esos ids, SIN commit (lo hace quien llama, dentro de su transacción)."""
     ids = list(dict.fromkeys(ids))
     borrados = 0
-    with conexion:
-        for i in range(0, len(ids), 500):          # de a tandas: SQLite limita los parámetros
-            tanda = ids[i:i + 500]
-            cursor = conexion.execute(f"DELETE FROM hallazgos WHERE id IN ({', '.join('?' * len(tanda))})", tanda)
-            borrados += cursor.rowcount
+    for i in range(0, len(ids), 500):              # de a tandas: SQLite limita los parámetros
+        tanda = ids[i:i + 500]
+        cursor = conexion.execute(f"DELETE FROM hallazgos WHERE id IN ({', '.join('?' * len(tanda))})", tanda)
+        borrados += cursor.rowcount
     return borrados
 
 

@@ -165,6 +165,43 @@ class TestWeb(ConAssistantTemporal, unittest.IsolatedAsyncioTestCase):
         finally:
             conexion.close()
 
+    async def test_cerrar_programa_y_borrar_repo(self):
+        from runa import corrida, reporte, scope_h1
+        from tests.test_scope_h1 import CSV_VERCEL
+        repos, reportes = self.carpeta_tmp / "repos", self.carpeta_tmp / "reportes"
+        (repos / "vercel__ms" / ".git").mkdir(parents=True)
+        (repos / "vercel__swr" / ".git").mkdir(parents=True)
+        base.guardar_programa(self.conexion, "vercel",
+                              scope_h1.leer_csv(CSV_VERCEL.read_text(encoding="utf-8-sig")))
+        with mock.patch.object(corrida, "CARPETA_REPOS", repos), \
+                mock.patch.object(reporte, "CARPETA_REPORTES", reportes):
+            async with user_simulation(self.web.raiz) as user:
+                await user.open("/")
+                await user.should_see("3. Repos para escanear")
+
+                # Borrar UN repo: su carpeta se va, el programa queda
+                tabla = user.find(marker="tabla-repos").elements.pop()
+                tabla.selected = [r for r in tabla.rows if r["clave"] == "vercel/swr"]
+                user.find(marker="borrar-repo").click()
+                await user.should_see("¿Borrar el repo vercel/swr?")
+                user.find(marker="borrar-repo-confirmar").click()
+                await user.should_see("Borrados del disco: 1.")
+                self.assertFalse((repos / "vercel__swr").exists())
+
+                # Cerrar programa: resumen, y el botón solo se habilita con el nombre exacto
+                user.find(marker="cerrar-programa").click()
+                await user.should_see("Se van a borrar: 1 repos clonados")
+                boton = user.find(marker="cerrar-confirmar").elements.pop()
+                self.assertFalse(boton.enabled)
+                user.find(marker="cerrar-nombre").elements.pop().value = "vercel"
+                self.assertTrue(boton.enabled)
+                user.find(marker="cerrar-confirmar").click()
+                await user.should_see("el programa con su scope")
+                await user.should_see("Todavía no hay programas")
+        self.assertFalse((repos / "vercel__ms").exists())
+        self.assertEqual(base.listar_programas(self.conexion), [])
+        self.assertEqual(len(base.listar(self.conexion)), 8)      # objetivo-vulnerable no es de vercel
+
     async def test_boton_ia_deshabilitado_sin_claude(self):
         from runa import ia
         with mock.patch.object(ia, "ruta_claude", return_value=None):

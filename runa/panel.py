@@ -29,7 +29,7 @@ def repos_de(filas):
     return sorted({nombre_repo(f["origen_repo"]) for f in filas})
 
 
-def programas(repos, carpeta_assistant=None, scopes_db=None):
+def programas(repos, carpeta_assistant=None, scopes_db=None, con_assistant=True):
     """{programa: [repos]} juntando dos fuentes:
 
     1. runa.db (Fase 6b): los CSV de HackerOne importados. `scopes_db` =
@@ -37,6 +37,7 @@ def programas(repos, carpeta_assistant=None, scopes_db=None):
     2. Los scope del bug-bounty-assistant (`in_scope_source_code`, out_of_scope gana).
 
     Un repo escaneado se reconoce por su carpeta: `ms` o `vercel__ms` (como clona el Run).
+    `con_assistant=False`: solo runa.db (lo usa limpieza.py para saber qué es de cada programa).
     """
     resultado = {}
     for programa, filas in (scopes_db or {}).items():
@@ -45,7 +46,7 @@ def programas(repos, carpeta_assistant=None, scopes_db=None):
         if suyos:
             resultado[programa] = suyos
     carpeta = Path(carpeta_assistant or CARPETA_ASSISTANT) / "scope"
-    if not carpeta.is_dir():
+    if not con_assistant or not carpeta.is_dir():
         return resultado
     for ruta in sorted(carpeta.glob("*.scope.json")):
         programa = ruta.name[: -len(".scope.json")]

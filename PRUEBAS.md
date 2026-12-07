@@ -737,6 +737,69 @@ Resultado esperado:
 
 ---
 
+## Extra — Cerrar programa y Borrar repo
+
+Para limpiar todo lo de un programa terminado y pasar al siguiente sin restos. Una sola lógica
+(`runa/limpieza.py`) que usan la web y la consola. "Limpiar" (pestaña Hallazgos) y
+`runa borrar --repo/--estado` siguen igual: borran solo hallazgos.
+
+**Qué es de un programa:**
+- **Repos:** las filas "repo" de su CSV.
+- **Hallazgos:** los de esos repos, con el mismo criterio que el filtro Programa (`ms` o `vercel__ms`).
+- **Carpetas:** `repos/<owner>__<repo>` y `reportes/runa-<repo>.html`.
+
+**Qué NO se toca:**
+- Un repo que también está en otro programa: se conserva, y el resumen lo dice.
+- Lo que no empieza con `runa-` dentro de `findings/<P>/`: eso es del assistant.
+- `scope/<P>.scope.json` del assistant: es del assistant. Si existe, el programa sigue en el
+  filtro y en Generar reporte.
+
+**Seguridad:**
+- Cada ruta se resuelve a su ruta real y tiene que quedar adentro de `repos/`, `reportes/`,
+  `datos/` o `findings/<P>/`. Si no, no se borra.
+- Los `.git` de solo lectura se borran igual: se les quita el solo-lectura y se reintenta.
+- Primero se borra el disco. **Si algo falla ahí, la base no se toca** (el programa sigue y se
+  puede reintentar).
+- La base va en una transacción: hallazgos + scope + programa, todo o nada.
+- La web no deja cerrar ni borrar si hay un trabajo corriendo (Run / IA / reporte).
+
+### 1. Tests automáticos
+- [ ] `OK (skipped=1)`, 168 tests (12 nuevos en `test_limpieza.py` + 1 en `test_web.py`).
+
+### 2. Web: Cerrar programa
+1. Scope + Run → "2. Programas guardados" → abrir el programa → **Cerrar programa**.
+   - [ ] Aparece el resumen ANTES de borrar: "Se van a borrar: N repos clonados (X MB), N repos
+         escaneados en la base, N hallazgos, scope (N filas), N reportes HTML".
+   - [ ] La casilla "Borrar también los exportados…" viene **destildada**. Al tildarla, el resumen
+         suma "N exportados en findings/<P>/".
+   - [ ] El botón rojo "Cerrar programa" está gris hasta que escribís el nombre exacto.
+2. Escribir el nombre → Cerrar programa.
+   - [ ] Aviso "Borrados del disco: N. Base: borrados N hallazgo(s) y el programa con su scope."
+   - [ ] El programa desaparece de "Programas guardados" y sus repos de "3. Repos para escanear".
+   - [ ] En unos segundos tampoco está en Hallazgos (filtros Programa/Repo y tabla) ni en Mis
+         reportes, salvo los exportados si no tildaste la casilla.
+   - [ ] `repos\` ya no tiene sus carpetas.
+
+### 3. Web: Borrar un repo suelto
+Tildá **un** repo en "3. Repos para escanear" → **Borrar repo** → resumen → Borrar.
+- [ ] Se va su carpeta de `repos\`, sus hallazgos y su reporte HTML.
+- [ ] El repo sigue en la tabla, con "Clonado" vacío: se puede volver a correr.
+- [ ] Con 0 o con 2 tildados, avisa "Tildá exactamente UN repo".
+
+### 4. Consola
+```powershell
+.\runa.bat borrar --programa vercel                         # resumen + pide escribir "vercel"
+.\runa.bat borrar --programa vercel --incluir-exportados --si
+```
+- [ ] Sin `--si`: muestra el resumen y pide el nombre. Si escribís otra cosa: "Cancelado: no se borró nada".
+- [ ] `--programa` junto con `--estado`/`--repo` → error (va solo).
+
+### 5. Si algo está abierto (Windows)
+Con una terminal o VS Code abierto **adentro** de `repos\<owner>__<repo>`, cerrar el programa.
+- [ ] Dice "NO se pudo borrar …" y "La base quedó INTACTA". Cerrás lo abierto, reintentás y anda.
+
+---
+
 ## Dudas / pendientes anotados
 
 - **OneDrive:** el SPEC recomienda que runa viva fuera de OneDrive. Hoy está en
@@ -849,3 +912,9 @@ Resultado esperado:
 - **INCOMPLETO casi siempre:** el report-builder exige evidencia reproducible y la de runa es código.
   Lo esperable es un borrador bien armado marcado INCOMPLETO hasta que agregues la PoC (request.txt /
   response.txt) en la carpeta del hallazgo y lo rehagas.
+- **Cerrar programa desde la consola con la web corriendo:** la web bloquea el botón si hay un Run o
+  una IA en curso, pero `runa borrar --programa` es otro proceso y no lo ve. Si tenés un Run en la
+  web, esperá a que termine antes de cerrar el programa por consola.
+- **Programas que solo están en el assistant** (`scope/<P>.scope.json`, sin CSV en runa): "Cerrar
+  programa" no los ofrece (no hay nada de runa.db que cerrar). Para sus hallazgos, usá Limpiar con el
+  filtro Programa.

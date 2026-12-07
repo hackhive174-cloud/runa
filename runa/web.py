@@ -17,7 +17,7 @@ from pathlib import Path
 
 from nicegui import app, ui
 
-from runa import base, contexto, corrida, ia, panel, reportar, scope_h1, trabajos
+from runa import base, contexto, corrida, ia, limpieza, panel, reportar, scope_h1, trabajos
 from runa.config import PUERTO_WEB
 
 # Rutas: las fija iniciar() (None = las de siempre: datos/runa.db y ../bug-bounty-assistant).
@@ -395,8 +395,8 @@ def _pestana_scope():
                 with ui.expansion(titulo).classes("w-full border rounded"):
                     ui.table(columns=COLUMNAS_SCOPE, rows=panel.filas_scope_tabla(filas), row_key="identifier",
                              pagination=50).classes("w-full").props("dense flat wrap-cells")
-                    ui.button("Borrar programa de runa.db", icon="delete", color="red",
-                              on_click=lambda p=programa: borrar(p)).props("flat dense")
+                    ui.button("Cerrar programa", icon="delete_forever", color="red",
+                              on_click=lambda p=programa: cerrar(p)).props("flat dense").mark("cerrar-programa")
 
             sueltas = panel.orgs(scopes)
             if sueltas:
@@ -415,6 +415,7 @@ def _pestana_scope():
                 .classes("w-full").props("dense flat wrap-cells").mark("tabla-repos")
             with ui.row().classes("items-center gap-3"):
                 ui.button("Run", icon="play_arrow", on_click=lambda: run(tabla.selected)).mark("run")
+                ui.button("Borrar repo", icon="delete", color="red", on_click=lambda: borrar_repo(tabla.selected))                     .props("flat").mark("borrar-repo")
                 ui.label().bind_text_from(tabla, "selected", lambda s: f"{len(s)} tildado(s)").classes("text-sm")
                 # Flujo de a un repo: escanear y revisar con IA cada uno antes de pasar al siguiente
                 casilla = ui.checkbox("Revisar con IA después de cada repo").bind_value(opciones_run, "revisar") \
@@ -426,14 +427,84 @@ def _pestana_scope():
             ui.label("Semgrep saltea ejemplos, docs y tests (casi nunca pagan). Recomendado: de a 1-3 repos.") \
                 .classes("text-xs text-gray-500")
 
-    def borrar(programa):
+    def _ocupado():
+        if trabajos.GESTOR.ocupado:
+            ui.notify("Hay un trabajo corriendo (Run / IA / reporte): esperá a que termine o cancelalo.",
+                      type="warning")
+            return True
+        return False
+
+    def _plan(funcion, *args, **kwargs):
         conexion = base.conectar(_RUTA_BASE)
         try:
-            base.borrar_programa(conexion, programa)
+            return funcion(conexion, *args, ruta_base=_RUTA_BASE, **kwargs)
         finally:
             conexion.close()
-        ui.notify(f"{programa} borrado de runa.db (los hallazgos y repos clonados quedan).")
-        dibujar_programas()
+
+    def _ejecutar(plan):
+        conexion = base.conectar(_RUTA_BASE)
+        try:
+            resultado = limpieza.ejecutar(conexion, plan)
+        finally:
+            conexion.close()
+        ui.notify(limpieza.informe(resultado), multi_line=True, close_button=True,
+                  type="negative" if resultado["fallos"] else "positive", timeout=0 if resultado["fallos"] else 8000)
+        dibujar_programas()     # las otras pestañas se refrescan solas (miran la base cada pocos segundos)
+
+    def cerrar(programa):
+        """Cerrar programa: resumen ANTES de borrar + escribir el nombre para confirmar."""
+        if _ocupado():
+            return
+        opciones = {"exportados": False}
+        with ui.dialog() as dialogo, ui.card().classes("w-[40rem]"):
+            ui.label(f"Cerrar programa {programa}").classes("text-lg font-medium")
+            lbl = ui.label("").classes("text-sm whitespace-pre-wrap").mark("cerrar-resumen")
+
+            def actualizar_resumen():
+                lbl.text = limpieza.resumen(_plan(limpieza.plan_programa, programa, opciones["exportados"],
+                                                  carpeta_assistant=_CARPETA_ASSISTANT))
+
+            ui.checkbox(f"Borrar también los exportados en findings/{programa}/ del bug-bounty-assistant "
+                        "y los reportes generados (report.md)", on_change=lambda _: actualizar_resumen())                 .bind_value(opciones, "exportados").mark("cerrar-exportados")
+            ui.label("No se puede deshacer. Para confirmar, escribí el nombre del programa:").classes("text-sm")
+            nombre = ui.input(placeholder=programa).classes("w-64").mark("cerrar-nombre")
+            with ui.row().classes("w-full justify-end"):
+                ui.button("Volver", on_click=dialogo.close).props("flat")
+
+                def confirmar():
+                    if (nombre.value or "").strip() != programa:
+                        ui.notify("El nombre no coincide.", type="warning")
+                        return
+                    if _ocupado():
+                        return
+                    plan = _plan(limpieza.plan_programa, programa, opciones["exportados"],
+                                 carpeta_assistant=_CARPETA_ASSISTANT)
+                    dialogo.close()
+                    _ejecutar(plan)
+
+                boton = ui.button("Cerrar programa", icon="delete_forever", color="red", on_click=confirmar)                     .mark("cerrar-confirmar")
+                boton.bind_enabled_from(nombre, "value", lambda v: (v or "").strip() == programa)
+            actualizar_resumen()
+        dialogo.open()
+
+    def borrar_repo(seleccion):
+        """Borra UN repo: su carpeta clonada + sus hallazgos + su reporte HTML (sigue en el scope)."""
+        if len(seleccion) != 1:
+            ui.notify("Tildá exactamente UN repo para borrarlo.", type="warning")
+            return
+        if _ocupado():
+            return
+        owner, repo = seleccion[0]["owner"], seleccion[0]["repo"]
+        plan = _plan(limpieza.plan_repo, owner, repo)
+        with ui.dialog() as dialogo, ui.card():
+            ui.label(f"¿Borrar el repo {owner}/{repo}?").classes("text-lg font-medium")
+            ui.label(limpieza.resumen(plan)).classes("text-sm whitespace-pre-wrap").mark("borrar-repo-resumen")
+            ui.label("Sigue en el scope del programa: lo podés volver a correr.").classes("text-xs text-gray-600")
+            with ui.row().classes("w-full justify-end"):
+                ui.button("Volver", on_click=dialogo.close).props("flat")
+                ui.button("Borrar", icon="delete", color="red",
+                          on_click=lambda: (dialogo.close(), None if _ocupado() else _ejecutar(plan)))                     .mark("borrar-repo-confirmar")
+        dialogo.open()
 
     def run(seleccion):
         if not seleccion:
