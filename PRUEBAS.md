@@ -949,6 +949,16 @@ Reiniciá `runa web` → Scope + Run → subí `scopes_for_twilio_at_...csv` →
 
 ---
 
+## Extra — Modo oscuro en la web
+
+Interruptor **Modo oscuro** arriba a la derecha del encabezado. La elección se recuerda entre visitas
+(se guarda en `.nicegui/`, que está fuera de git).
+- [ ] Prenderlo → toda la web pasa a oscuro. Se leen bien la nota IA, el código y las tarjetas de orgs.
+- [ ] Recargar la página (F5) → sigue en oscuro.
+- [ ] Apagarlo → vuelve a claro.
+
+---
+
 ## Dudas / pendientes anotados
 
 - **OneDrive:** el SPEC recomienda que runa viva fuera de OneDrive. Hoy está en

@@ -70,6 +70,17 @@ class TestWeb(ConAssistantTemporal, unittest.IsolatedAsyncioTestCase):
         self.assertEqual((f["estado"], f["severidad"], f["nota_ia"], f["severidad_ajustada"]),
                          ("confirmado", "crítica", "REAL. desde la web", 1))
 
+    async def test_modo_oscuro(self):
+        from nicegui import app
+        async with user_simulation(self.web.raiz) as user:
+            await user.open("/")
+            switch = user.find(marker="modo-oscuro").elements.pop()
+            self.assertFalse(switch.value)
+            switch.value = True
+            self.assertTrue(app.storage.general["modo_oscuro"])
+            switch.value = False
+            self.assertFalse(app.storage.general["modo_oscuro"])
+
     async def test_filtro_bandeja(self):
         # Un hallazgo con confianza LOW: por defecto (bandeja principal) no se ve, pero se avisa
         self.conexion.execute("UPDATE hallazgos SET confianza = 'LOW' WHERE id = ?", (ID_SQLI_PY,))

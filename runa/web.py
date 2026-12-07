@@ -739,8 +739,22 @@ def _pestana_reportes():
 
 # ---------------------------------------------------------------- página y arranque
 
+# Colores fijos claros (bg-*-50, text-gray-*) que en modo oscuro quedarían ilegibles.
+# Quasar marca el <body> con .body--dark cuando el modo oscuro está activo.
+CSS_OSCURO = """
+.body--dark .bg-gray-50  { background-color: #1e1e1e !important; }
+.body--dark .bg-amber-50 { background-color: #3a3220 !important; }
+.body--dark .bg-blue-50  { background-color: #1c2a3a !important; }
+.body--dark .text-gray-500, .body--dark .text-gray-600 { color: #a0a0a0 !important; }
+.body--dark .text-gray-700 { color: #c8c8c8 !important; }
+"""
+
+
 def raiz():
     """La página principal (NiceGUI 3: se pasa a ui.run; así también la usan los tests)."""
+    ui.add_css(CSS_OSCURO)
+    # Modo oscuro: se recuerda entre visitas (app.storage.general -> .nicegui/, fuera de git)
+    oscuro = ui.dark_mode(value=bool(app.storage.general.get("modo_oscuro", False)))
     with ui.header().classes("py-1 items-center"):
         ui.label("runa").classes("text-xl font-bold")
         ui.label("SAST para bug bounty · hackhive").classes("text-sm opacity-80")
@@ -748,6 +762,13 @@ def raiz():
             ui.tab("hallazgos", "Hallazgos")
             ui.tab("scope", "Scope + Run")
             ui.tab("reportes", "Mis reportes")
+        ui.space()
+
+        def cambiar_modo(e):
+            oscuro.value = e.value
+            app.storage.general["modo_oscuro"] = bool(e.value)
+
+        ui.switch("Modo oscuro", value=oscuro.value, on_change=cambiar_modo)             .props("dense color=white keep-color").classes("text-sm").mark("modo-oscuro")
     with ui.tab_panels(pestanas, value="hallazgos").classes("w-full"):
         with ui.tab_panel("hallazgos"):
             _pestana_hallazgos()
