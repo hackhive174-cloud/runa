@@ -31,7 +31,20 @@ CREATE TABLE IF NOT EXISTS hallazgos (
     escaneado_en TEXT,            -- fecha/hora del último escaneo que lo vio
     carpeta      TEXT,            -- ruta absoluta de la carpeta escaneada (para leer el código)
     severidad_semgrep  TEXT,      -- la severidad original de Semgrep (nunca se cambia a mano)
-    severidad_ajustada INTEGER NOT NULL DEFAULT 0   -- 1 = la cambió la IA o una persona
+    severidad_ajustada INTEGER NOT NULL DEFAULT 0,  -- 1 = la cambió la IA o una persona
+    -- Metadata de la regla de Semgrep (bandejas). NULL = la regla no lo dice
+    subcategoria TEXT,            -- vuln / audit (si son varias, con coma)
+    confianza    TEXT,            -- LOW / MEDIUM / HIGH
+    probabilidad TEXT,            -- likelihood
+    impacto      TEXT             -- impact
+);
+
+-- Reglas silenciadas a mano ("silenciada") o reactivadas ("reactivada": el silenciado
+-- automático por ruidosa ya no la toca). Ver runa/bandejas.py y `runa reglas`.
+CREATE TABLE IF NOT EXISTS reglas_silenciadas (
+    regla   TEXT PRIMARY KEY,     -- check_id de Semgrep
+    modo    TEXT NOT NULL,        -- silenciada / reactivada
+    cuando  TEXT
 );
 
 -- Fase 6b: programas de bug bounty y su scope (de los CSV de HackerOne)
@@ -60,7 +73,14 @@ COLUMNAS_AGREGADAS = {
     "carpeta": "TEXT",
     "severidad_semgrep": "TEXT",
     "severidad_ajustada": "INTEGER NOT NULL DEFAULT 0",
+    "subcategoria": "TEXT",       # bandejas: metadata de la regla (NULL en bases viejas)
+    "confianza": "TEXT",
+    "probabilidad": "TEXT",
+    "impacto": "TEXT",
 }
+
+# Metadata de la regla que trae el parser (puede faltar: queda NULL)
+CAMPOS_METADATA = ["subcategoria", "confianza", "probabilidad", "impacto"]
 
 # Severidades válidas (de menor a mayor). Igual que hallazgos.SEVERIDADES;
 # está repetida acá para que base.py no dependa del parser.
@@ -78,7 +98,8 @@ class ErrorMarcar(Exception):
 # lo que marcaste a mano o escribió la IA no se pisa. `severidad` es especial (ver guardar).
 CAMPOS_DEL_ESCANEO = ["archivo", "linea", "regla", "categoria", "fragmento",
                       "origen_repo", "linea_fin", "mensaje", "reglas", "escaneado_en",
-                      "carpeta", "severidad_semgrep"]
+                      "carpeta", "severidad_semgrep", "subcategoria", "confianza",
+                      "probabilidad", "impacto"]
 
 
 def conectar(ruta=None):
@@ -116,6 +137,8 @@ def guardar(conexion, hallazgos):
     for h in hallazgos:
         fila = dict(h, escaneado_en=ahora, severidad_semgrep=h["severidad"],
                     carpeta=h.get("carpeta"))
+        for campo in CAMPOS_METADATA:
+            fila.setdefault(campo, None)
         existe = conexion.execute("SELECT 1 FROM hallazgos WHERE id = ?", (fila["id"],)).fetchone()
         if existe:
             asignaciones = ", ".join(f"{c} = :{c}" for c in CAMPOS_DEL_ESCANEO)

@@ -31,8 +31,14 @@ Todo lo hago con **comandos de runa** (nunca SQL a mano). Desde la carpeta de ru
 ### 1. Ver qué hay pendiente
 
 ```
-runa listar --estado nuevo            (agregar --repo <nombre> si el usuario lo pidió)
+runa listar --estado nuevo --bandeja principal     (agregar --repo <nombre> si el usuario lo pidió)
 ```
+
+**Bandejas:** por defecto reviso **solo la bandeja principal**. La secundaria es el ruido que runa
+ya separó: reglas `audit` ("mirá esto", no "es un bug"), reglas con confianza LOW y reglas
+silenciadas (a mano, o solas por tener 90%+ de falsos positivos en el historial; ver `runa reglas`).
+Solo si el usuario lo pide explícitamente ("incluí la secundaria", "todas") uso `--bandeja todas`
+en `listar` y en `contexto`. Al final digo cuántos quedaron en la secundaria sin revisar.
 
 Si no hay ninguno, lo digo y termino. Si hay muchos (más de ~15), voy de a tandas por
 severidad: primero `--severidad crítica,alta`, después el resto.
@@ -40,8 +46,10 @@ severidad: primero `--severidad crítica,alta`, después el resto.
 ### 2. Cargar el contexto
 
 ```
-runa contexto --estado nuevo [--repo <nombre>] [--severidad ...]
+runa contexto --estado nuevo --bandeja principal [--repo <nombre>] [--severidad ...]
 ```
+
+(`contexto` ya usa la bandeja principal por defecto y avisa arriba cuántos quedaron afuera.)
 
 Muestra cada hallazgo con id, regla, mensaje de Semgrep y **±20 líneas de código** del
 archivo real (las líneas del bug marcadas con `>>`), y la ruta completa del archivo.

@@ -18,7 +18,7 @@ import shutil
 import time
 from pathlib import Path
 
-from runa import base, escaneo, hallazgos, ia, reporte, trabajos
+from runa import bandejas, base, escaneo, hallazgos, ia, reporte, trabajos
 from runa.config import RAIZ
 
 CARPETA_REPOS = RAIZ / "repos"   # en .gitignore: código de terceros, nunca a git
@@ -85,26 +85,29 @@ def escanear_y_guardar(ctx, carpeta, ruta_base=None):
     conexion = base.conectar(ruta_base)
     try:
         nuevos, actualizados = base.guardar(conexion, lista)
-        guardados = base.listar(conexion, origen)
+        guardados, secundarios = bandejas.listar(conexion, origen, bandeja=bandejas.PRINCIPAL)
     finally:
         conexion.close()
-    ruta = reporte.escribir(guardados, nombre_repo=origen)
-    ctx.log(f"{origen}: {len(lista)} hallazgos (nuevos {nuevos}, ya conocidos {actualizados}). Reporte: {ruta.name}")
+    ruta = reporte.escribir(guardados, nombre_repo=origen, secundarios=secundarios)
+    ctx.log(f"{origen}: {len(lista)} hallazgos (nuevos {nuevos}, ya conocidos {actualizados}; "
+            f"{secundarios} en la bandeja secundaria). Reporte: {ruta.name}")
     return {"origen": origen, "hallazgos": len(lista), "nuevos": nuevos, "reporte": ruta}
 
 
 def revisar_repo(ctx, carpeta, ruta_base=None):
     """Después de escanear: la skill revisar-hallazgos (claude -p, suscripción) sobre los 'nuevo'
-    de ESE repo. Devuelve cuántos había para revisar (0 = no lanzó la IA)."""
+    de ESE repo, solo la bandeja principal. Devuelve cuántos había para revisar (0 = no lanzó la IA)."""
     conexion = base.conectar(ruta_base)
     try:
-        pendientes = len(base.listar(conexion, carpeta.name, ["nuevo"]))
+        lista, secundarios = bandejas.listar(conexion, carpeta.name, ["nuevo"], bandeja=bandejas.PRINCIPAL)
+        pendientes = len(lista)
     finally:
         conexion.close()
     if not pendientes:
-        ctx.log(f"{carpeta.name}: no hay hallazgos 'nuevo' para revisar con IA.")
+        ctx.log(f"{carpeta.name}: no hay hallazgos 'nuevo' en la bandeja principal para revisar con IA.")
         return 0
-    ctx.log(f"Revisar con IA: {pendientes} nuevo(s) de {carpeta.name}...")
+    ctx.log(f"Revisar con IA: {pendientes} nuevo(s) de {carpeta.name} (bandeja principal; "
+            f"{secundarios} en la secundaria quedan para después)...")
     ia.revisar(ctx, repo=carpeta.name, carpetas=[str(carpeta)], ruta_base=ruta_base)
     return pendientes
 

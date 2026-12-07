@@ -18,6 +18,7 @@ import re
 from collections import Counter
 from pathlib import Path, PurePath
 
+from runa import bandejas
 from runa.config import LINEAS_CONTEXTO, MAX_LINEAS_PARA_AGRUPAR
 
 # Orden de severidades del protocolo (de menor a mayor)
@@ -111,8 +112,28 @@ def disparos_de(salida_semgrep):
             "severidad": SEVERIDAD_SEMGREP.get(extra.get("severity", ""), "info"),
             "categoria": categoria_de(r["check_id"], metadata),
             "mensaje": (extra.get("message") or "").strip(),
+            **metadata_de(metadata),
         })
     return disparos
+
+
+def _texto(valor):
+    """La metadata viene como texto o lista (subcategory: ["vuln"]). None si no está."""
+    if isinstance(valor, list):
+        valor = ",".join(str(v) for v in valor if v)
+    valor = str(valor).strip() if valor is not None else ""
+    return valor or None
+
+
+def metadata_de(metadata):
+    """subcategory / confidence / likelihood / impact de Semgrep -> campos de runa (None si faltan)."""
+    sub = _texto(metadata.get("subcategory"))
+    return {
+        "subcategoria": sub.lower() if sub else None,
+        "confianza": (_texto(metadata.get("confidence")) or "").upper() or None,
+        "probabilidad": (_texto(metadata.get("likelihood")) or "").upper() or None,
+        "impacto": (_texto(metadata.get("impact")) or "").upper() or None,
+    }
 
 
 # ---------------------------------------------------------------- 2. agrupar
@@ -185,6 +206,9 @@ def hallazgo_de_grupo(grupo, carpeta, origen_repo):
     inicio = min(d["inicio"] for d in grupo)
     fin = max(d["fin"] for d in grupo)
     reglas = sorted({d["regla"] for d in grupo})
+    # Metadata para la bandeja: la de la regla más confiable del grupo (no esconder un bug
+    # que vio una regla `vuln` porque otra regla del mismo grupo es `audit`)
+    confiable = bandejas.mas_confiable(grupo)
     nombre_repo = origen_repo.split("@")[0]   # sin el commit: el id no cambia entre commits
 
     return {
@@ -202,6 +226,7 @@ def hallazgo_de_grupo(grupo, carpeta, origen_repo):
         "mensaje": principal["mensaje"],
         "reglas": ", ".join(reglas),
         "carpeta": str(Path(carpeta).resolve()),   # para que la IA pueda leer el archivo entero
+        **{c: confiable.get(c) for c in ("subcategoria", "confianza", "probabilidad", "impacto")},
     }
 
 

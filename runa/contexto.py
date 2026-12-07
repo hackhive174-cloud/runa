@@ -82,15 +82,31 @@ def _seccion_alcance(hallazgos, alcance):
             "es **falso-positivo** para este programa (decilo en la nota).\n\n" + "\n".join(lineas) + "\n")
 
 
-def armar(hallazgos, alrededor=LINEAS_ALREDEDOR, alcance=None):
+def _linea_bandeja(h):
+    if not h.get("bandeja"):
+        return ""
+    motivo = f" ({h['motivo_bandeja']})" if h.get("motivo_bandeja") else ""
+    meta = ", ".join(f"{n} {h[c]}" for n, c in (("subcategory", "subcategoria"), ("confidence", "confianza"),
+                                                 ("likelihood", "probabilidad"), ("impact", "impacto")) if h.get(c))
+    return f"- **bandeja:** {h['bandeja']}{motivo}" + (f" · metadata de la regla: {meta}" if meta else "") + "\n"
+
+
+def armar(hallazgos, alrededor=LINEAS_ALREDEDOR, alcance=None, fuera_de_bandeja=0, bandeja=None):
     """Devuelve el Markdown con todos los hallazgos, listo para que lo lea la IA.
 
     `alcance` (opcional): instruction del scope por repo, ver _seccion_alcance.
+    `fuera_de_bandeja`: cuántos quedaron afuera por la bandeja (se avisa, nunca "desaparecen").
     """
+    aviso_bandeja = ""
+    if fuera_de_bandeja:
+        aviso_bandeja = (f"\n> Bandeja {bandeja}: {fuera_de_bandeja} hallazgo(s) más quedaron afuera "
+                         f"(bandeja secundaria: reglas audit, confianza LOW o reglas silenciadas). "
+                         f"Para incluirlos: `--bandeja todas`.\n")
     if not hallazgos:
-        return "No hay hallazgos pendientes con esos filtros.\n"
+        return "No hay hallazgos pendientes con esos filtros.\n" + aviso_bandeja
 
-    partes = [f"# runa — {len(hallazgos)} hallazgo(s) para revisar\n", _seccion_alcance(hallazgos, alcance)]
+    partes = [f"# runa — {len(hallazgos)} hallazgo(s) para revisar\n" + aviso_bandeja,
+              _seccion_alcance(hallazgos, alcance)]
     for i, h in enumerate(hallazgos, start=1):
         codigo, aviso = codigo_alrededor(h, alrededor)
         otras = [r for r in (h.get("reglas") or "").split(", ") if r and r != h["regla"]]
@@ -104,7 +120,7 @@ def armar(hallazgos, alrededor=LINEAS_ALREDEDOR, alcance=None):
 - **archivo:** `{ruta_completa}` (líneas {h['linea']}-{h.get('linea_fin') or h['linea']})
 - **severidad actual:** {h['severidad']} (Semgrep dijo: {h.get('severidad_semgrep') or h['severidad']})
 - **estado:** {h['estado']}
-- **regla:** `{h['regla']}`{f" (+{len(otras)} reglas más: {', '.join(otras)})" if otras else ""}
+{_linea_bandeja(h)}- **regla:** `{h['regla']}`{f" (+{len(otras)} reglas más: {', '.join(otras)})" if otras else ""}
 - **repo:** {h.get('origen_repo', '')}
 - **mensaje de Semgrep:** {h.get('mensaje', '')}
 {f"- **nota anterior:** {h['nota_ia']}" if h.get('nota_ia') else ""}

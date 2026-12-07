@@ -10,6 +10,8 @@
     runa aplicar <revision.json>           aplica las decisiones de la revisión IA a la base
     runa exportar --programa P [--repo R]  confirmados -> findings/<P>/ del bug-bounty-assistant
     runa web [--puerto N] [--no-abrir]     web local (NiceGUI) en 127.0.0.1, misma base
+    runa reglas [--silenciar X | --reactivar X]
+                                           estadísticas por regla (% falsos positivos) y silenciado
 """
 
 import argparse
@@ -17,10 +19,10 @@ import json
 import sys
 import webbrowser
 
-from runa import base, contexto, escaneo, exportar, hallazgos, reporte, scope_h1
+from runa import bandejas, base, contexto, escaneo, exportar, hallazgos, reporte, scope_h1
 from runa.config import EXCLUIR_RUIDO
 
-SUBCOMANDOS = ("listar", "marcar", "reporte", "contexto", "aplicar", "exportar", "web", "borrar")
+SUBCOMANDOS = ("listar", "marcar", "reporte", "contexto", "aplicar", "exportar", "web", "borrar", "reglas")
 
 
 def _consola_utf8():
@@ -37,6 +39,11 @@ def _abrir(ruta):
 def _lista_de(texto):
     """'alta,media' -> ['alta', 'media'];  None -> None (sin filtro)."""
     return [t.strip() for t in texto.split(",") if t.strip()] if texto else None
+
+
+def _arg_bandeja(parser, por_defecto, para_que):
+    parser.add_argument("--bandeja", choices=bandejas.BANDEJAS, default=por_defecto,
+                        help=f"principal / secundaria / todas (por defecto: {por_defecto}). {para_que}")
 
 
 def _validar(valores, permitidos, que):
@@ -81,7 +88,7 @@ def comando_escanear(argumentos):
         nuevos, actualizados = base.guardar(conexion, lista)
         # Lo que se muestra sale de la BASE (no de `lista`): así se ven el estado y la
         # nota_ia que ya estaban guardados de antes.
-        guardados = base.listar(conexion, origen)
+        guardados = bandejas.anotar(conexion, base.listar(conexion, origen))
     finally:
         conexion.close()
 
@@ -93,7 +100,12 @@ def comando_escanear(argumentos):
     ocultos = 0
     if args.ocultar_fp:
         guardados, ocultos = reporte.sin_falsos_positivos(guardados)
-    ruta = reporte.escribir(guardados, nombre_repo=origen, ocultos=ocultos)
+    para_reporte = bandejas.filtrar(guardados, bandejas.PRINCIPAL)
+    secundarios = len(guardados) - len(para_reporte)
+    if secundarios:
+        print(f"\n  {secundarios} en la bandeja secundaria (audit / confianza LOW / reglas silenciadas): "
+              "el reporte muestra la principal. Todo: runa reporte --bandeja todas")
+    ruta = reporte.escribir(para_reporte, nombre_repo=origen, ocultos=ocultos, secundarios=secundarios)
     print(f"\nBase:    {args.base or base.RUTA_BASE}")
     print(f"Reporte: {ruta}")
     if args.abrir:
@@ -108,11 +120,12 @@ def _imprimir_tabla(filas):
     if not filas:
         print("  (no hay hallazgos con esos filtros)")
         return
-    print(f"  {'id':<12}  {'severidad':<9}  {'estado':<14}  {'dónde':<26}  categoría")
-    print(f"  {'-' * 12}  {'-' * 9}  {'-' * 14}  {'-' * 26}  {'-' * 20}")
+    print(f"  {'id':<12}  {'severidad':<9}  {'estado':<14}  {'bandeja':<10}  {'dónde':<26}  categoría")
+    print(f"  {'-' * 12}  {'-' * 9}  {'-' * 14}  {'-' * 10}  {'-' * 26}  {'-' * 20}")
     for h in filas:
         donde = f"{h['archivo']}:{h['linea']}"
-        print(f"  {h['id']:<12}  {h['severidad']:<9}  {h['estado']:<14}  {donde:<26}  {h['categoria']}")
+        print(f"  {h['id']:<12}  {h['severidad']:<9}  {h['estado']:<14}  {h.get('bandeja', ''):<10}  "
+              f"{donde:<26}  {h['categoria']}")
 
 
 def comando_listar(argumentos):
@@ -122,6 +135,7 @@ def comando_listar(argumentos):
     parser.add_argument("--estado", help=f"filtrar por estado (uno o varios con coma): {', '.join(base.ESTADOS)}")
     parser.add_argument("--severidad", help="filtrar por severidad (uno o varios con coma): "
                                             + ", ".join(hallazgos.SEVERIDADES))
+    _arg_bandeja(parser, bandejas.TODAS, "")
     parser.add_argument("--base", help="ruta de la base SQLite (por defecto datos/runa.db)")
     args = parser.parse_args(argumentos)
 
@@ -131,11 +145,12 @@ def comando_listar(argumentos):
 
     conexion = base.conectar(args.base)
     try:
-        filas = base.listar(conexion, args.repo, estados, severidades)
+        filas, fuera = bandejas.listar(conexion, args.repo, estados, severidades, args.bandeja)
     finally:
         conexion.close()
     _imprimir_tabla(filas)
-    print(f"\n  {len(filas)} hallazgo(s). Para marcar: runa marcar <id> --estado falso-positivo")
+    extra = f" (+{fuera} en la otra bandeja: --bandeja todas)" if fuera else ""
+    print(f"\n  {len(filas)} hallazgo(s){extra}. Para marcar: runa marcar <id> --estado falso-positivo")
     return 0
 
 
@@ -194,6 +209,8 @@ def comando_contexto(argumentos):
     parser.add_argument("--repo", help="solo este repo (nombre de carpeta)")
     parser.add_argument("--severidad", help="solo estas severidades (con coma)")
     parser.add_argument("--id", help="solo este hallazgo (id o comienzo del id)")
+    _arg_bandeja(parser, bandejas.PRINCIPAL, "La revisión IA toma la principal; --bandeja todas incluye "
+                                            "la secundaria (audit, confianza LOW, reglas silenciadas).")
     parser.add_argument("--alrededor", type=int, default=contexto.LINEAS_ALREDEDOR,
                         help=f"líneas de código arriba y abajo (por defecto {contexto.LINEAS_ALREDEDOR})")
     parser.add_argument("--base", help="ruta de la base SQLite (por defecto datos/runa.db)")
@@ -211,9 +228,11 @@ def comando_contexto(argumentos):
             except base.ErrorMarcar as error:
                 print(f"ERROR: {error}", file=sys.stderr)
                 return 1
-            filas = [f for f in base.listar(conexion) if f["id"] == id_completo]
+            # Un id pedido a mano se muestra siempre, sea de la bandeja que sea
+            filas = bandejas.anotar(conexion, [f for f in base.listar(conexion) if f["id"] == id_completo])
+            fuera = 0
         else:
-            filas = base.listar(conexion, args.repo, estados, severidades)
+            filas, fuera = bandejas.listar(conexion, args.repo, estados, severidades, args.bandeja)
         # Alcance de cada repo según los CSV de HackerOne importados (Fase 6c)
         scopes = base.scopes_por_programa(conexion)
     finally:
@@ -223,7 +242,7 @@ def comando_contexto(argumentos):
         repo = (h.get("origen_repo") or "").split("@")[0]
         if repo not in alcance:
             alcance[repo] = scope_h1.instrucciones_de(repo, scopes)
-    print(contexto.armar(filas, args.alrededor, alcance))
+    print(contexto.armar(filas, args.alrededor, alcance, fuera_de_bandeja=fuera, bandeja=args.bandeja))
     return 0
 
 
@@ -332,6 +351,7 @@ def comando_reporte(argumentos):
     parser.add_argument("--estado", help="solo estos estados (con coma)")
     parser.add_argument("--severidad", help="solo estas severidades (con coma)")
     parser.add_argument("--base", help="ruta de la base SQLite (por defecto datos/runa.db)")
+    _arg_bandeja(parser, bandejas.PRINCIPAL, "")
     parser.add_argument("--salida", help="ruta del .html (por defecto reportes/runa-<repo>.html)")
     parser.add_argument("--no-abrir", action="store_true", help="no abrir el navegador")
     args = parser.parse_args(argumentos)
@@ -342,7 +362,7 @@ def comando_reporte(argumentos):
 
     conexion = base.conectar(args.base)
     try:
-        lista = base.listar(conexion, args.repo, estados, severidades)
+        lista, secundarios = bandejas.listar(conexion, args.repo, estados, severidades, args.bandeja)
     finally:
         conexion.close()
 
@@ -350,8 +370,11 @@ def comando_reporte(argumentos):
     if args.ocultar_fp:
         lista, ocultos = reporte.sin_falsos_positivos(lista)
 
-    ruta = reporte.escribir(lista, ruta=args.salida, nombre_repo=args.repo, ocultos=ocultos)
+    ruta = reporte.escribir(lista, ruta=args.salida, nombre_repo=args.repo, ocultos=ocultos,
+                            secundarios=secundarios, bandeja=args.bandeja)
     extra = f" ({ocultos} falso(s) positivo(s) oculto(s))" if ocultos else ""
+    if secundarios:
+        extra += f" ({secundarios} fuera de la bandeja {args.bandeja}: --bandeja todas)"
     print(f"runa: reporte con {len(lista)} hallazgos{extra} -> {ruta}")
     if not args.no_abrir:
         _abrir(ruta)
@@ -429,6 +452,55 @@ def _cerrar_programa(args):
         conexion.close()
 
 
+def comando_reglas(argumentos):
+    """runa reglas [--silenciar X | --reactivar X]: aprender del historial (bandejas.py)."""
+    from runa.config import SILENCIO_MIN_FP, SILENCIO_MIN_REVISADOS
+    parser = argparse.ArgumentParser(
+        prog="runa reglas",
+        description="Estadísticas por regla de Semgrep sobre TODOS los repos de la base, ordenadas por % de "
+                    f"falsos positivos. Una regla con {SILENCIO_MIN_REVISADOS}+ revisados y "
+                    f"{round(SILENCIO_MIN_FP * 100)}%+ FP se silencia sola: sus 'nuevo' van a la bandeja secundaria.")
+    grupo = parser.add_mutually_exclusive_group()
+    grupo.add_argument("--silenciar", metavar="CHECK_ID", help="mandar a la bandeja secundaria los 'nuevo' de esa regla")
+    grupo.add_argument("--reactivar", metavar="CHECK_ID", help="deshacer el silencio (manual o automático)")
+    parser.add_argument("--base", help="ruta de la base SQLite (por defecto datos/runa.db)")
+    args = parser.parse_args(argumentos)
+
+    conexion = base.conectar(args.base)
+    try:
+        try:
+            if args.silenciar:
+                regla = bandejas.silenciar(conexion, args.silenciar)
+                print(f"Silenciada: {regla}. Sus hallazgos 'nuevo' van a la bandeja secundaria "
+                      f"(nada se borra; se deshace con: runa reglas --reactivar {regla}).")
+                return 0
+            if args.reactivar:
+                regla, estaba = bandejas.reactivar(conexion, args.reactivar)
+                print(f"Reactivada: {regla}." + ("" if estaba else " (no estaba silenciada; igual queda "
+                                                  "marcada para que el silenciado automático no la toque)"))
+                return 0
+        except bandejas.ErrorReglas as error:
+            print(f"ERROR: {error}", file=sys.stderr)
+            return 1
+        filas = bandejas.estadisticas(conexion)
+    finally:
+        conexion.close()
+
+    if not filas:
+        print("  (no hay hallazgos en la base)")
+        return 0
+    print(f"  {'%FP':>4}  {'total':>5}  {'revis.':>6}  {'reales':>6}  {'FP':>4}  {'silencio':<10}  regla")
+    print(f"  {'-' * 4}  {'-' * 5}  {'-' * 6}  {'-' * 6}  {'-' * 4}  {'-' * 10}  {'-' * 40}")
+    for r in filas:
+        pct = f"{r['pct_fp']}%" if r["pct_fp"] is not None else "-"
+        print(f"  {pct:>4}  {r['total']:>5}  {r['revisados']:>6}  {r['reales']:>6}  {r['fp']:>4}  "
+              f"{r['silencio'] or '':<10}  {r['regla']}")
+    print(f"\n  {len(filas)} regla(s). silencio: auto = {SILENCIO_MIN_REVISADOS}+ revisados y "
+          f"{round(SILENCIO_MIN_FP * 100)}%+ FP · manual = runa reglas --silenciar · "
+          "reactivada = runa reglas --reactivar")
+    return 0
+
+
 def main(argumentos=None):
     _consola_utf8()
     argumentos = list(sys.argv[1:] if argumentos is None else argumentos)
@@ -438,7 +510,8 @@ def main(argumentos=None):
         comando = {"listar": comando_listar, "marcar": comando_marcar,
                    "reporte": comando_reporte, "contexto": comando_contexto,
                    "aplicar": comando_aplicar, "exportar": comando_exportar,
-                   "web": comando_web, "borrar": comando_borrar}[argumentos[0]]
+                   "web": comando_web, "borrar": comando_borrar,
+                   "reglas": comando_reglas}[argumentos[0]]
         return comando(argumentos[1:])
     return comando_escanear(argumentos)
 

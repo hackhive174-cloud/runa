@@ -643,7 +643,8 @@ vercel descartados por la org: los 6 "FUERA DE ALCANCE" que hay son de better-au
 - **Resumen final:** una línea por repo, `✓ owner/repo: N hallazgos, M nuevos (X min)` o `✗ … ERROR`.
 
 - [ ] Tests: `OK (skipped=1)`, 146 tests.
-- [ ] `.una.bat contexto --repo vercel__ms` (después de un Run de ms) → "asset propio, en scope" y
+- [ ] `.
+una.bat contexto --repo vercel__ms` (después de un Run de ms) → "asset propio, en scope" y
       "las exclusiones de la org … **NO** se aplican".
 - [ ] Run de 2 repos chicos (ms y async-sema) → barra 0/2 → 1/2 → 2/2, latido si tarda más de
       un minuto, y el resumen al final.
@@ -800,6 +801,86 @@ Con una terminal o VS Code abierto **adentro** de `repos\<owner>__<repo>`, cerra
 
 ---
 
+## Extra — Bandejas: ruido de Semgrep separado antes de la IA
+
+Cada hallazgo cae en una **bandeja**. Nada se borra: solo cambia qué se ve primero.
+- **Principal:** reglas `vuln` (o que no dicen) con confianza MEDIUM/HIGH (o que no dicen).
+  Sin metadata → principal.
+- **Secundaria:** reglas `audit`, confianza LOW, o reglas silenciadas.
+
+La revisión IA (skill, botón y Run + IA), `runa contexto`, el reporte HTML y la web muestran por
+defecto la **principal**. `runa listar` muestra todas, con una columna "bandeja".
+
+**Aprender del historial:** `runa reglas` muestra por regla el total, los revisados, los reales, los
+FP y el % de FP, sobre todos los repos de la base. Si una regla tiene **5+ revisados y 90%+ FP**,
+sus hallazgos "nuevo" van solos a la secundaria ("regla ruidosa"). Los umbrales están en
+`config.py`: `SILENCIO_MIN_REVISADOS`, `SILENCIO_MIN_FP`.
+
+Ojo, base vieja: los hallazgos escaneados antes de esto no tienen metadata y quedan en principal.
+Re-escaneá el repo para que la tome.
+
+### 1. Tests automáticos
+- [ ] `OK (skipped=1)`, 184 tests (15 nuevos en `test_bandejas.py` + 1 en `test_web.py`).
+
+### 2. Preparar una base de prueba (no toca datos\runa.db)
+```powershell
+$B = "$env:TEMP\runa-bandejas.db"; Remove-Item $B -ErrorAction SilentlyContinue
+.\runa.bat objetivo-vulnerable --base $B
+```
+
+### (a) Un hallazgo audit / LOW cae en secundaria
+- [ ] En la tabla del escaneo, `server.js:8` (CSRF, regla `express-check-csurf-middleware-usage`:
+      audit, confianza LOW) dice **secundaria**.
+- [ ] Abajo: "3 en la bandeja secundaria…". Son el CSRF y las dos claves de `config.py` (ver la
+      duda anotada abajo).
+- [ ] `.\runa.bat contexto --base $B` no muestra `31d828f0fe82` y avisa arriba "N hallazgo(s) más
+      quedaron afuera". Con `--bandeja todas` sí aparece, con "bandeja: secundaria (regla de
+      auditoría (audit))".
+
+### (b) Uno sin metadata cae en principal
+- [ ] `cli.js:11` (`regex_injection_dos`) y `server.js:13` (`node_sqli_injection`) son reglas de
+      njsscan que no traen subcategory ni confidence. Dicen **principal**.
+- [ ] La SQLi de `app.py:19`: su regla "principal" (`sqlalchemy-execute-raw-query`) es audit/LOW,
+      pero otra regla del mismo grupo es `vuln`/MEDIUM. Queda en **principal**: en un grupo manda la
+      regla más confiable.
+
+### (c) Una regla con 5 FP revisados queda silenciada y sus nuevos van a secundaria
+Se escanea el mismo objetivo con 6 nombres distintos. Así la regla del `cli.js` junta 6 hallazgos:
+```powershell
+1..6 | % { .\runa.bat objetivo-vulnerable --base $B --origen "ov$_" | Out-Null }
+.\runa.bat listar --base $B | Select-String "cli.js"        # ver los ids de ov1..ov5
+.\runa.bat marcar <id ov1> <id ov2> <id ov3> <id ov4> <id ov5> --estado falso-positivo --base $B
+.\runa.bat reglas --base $B
+```
+- [ ] Primera fila: `100%  7  5  0  5  auto  ajinabraham.njsscan.dos.regex_injection.regex_injection_dos`.
+- [ ] `.\runa.bat listar --repo ov6 --base $B` → `cli.js:11` dice **secundaria**.
+- [ ] `.\runa.bat contexto --repo ov6 --base $B --bandeja todas` → su bandeja dice "regla ruidosa
+      (100% falsos positivos en 5 revisados)".
+- [ ] Los 5 marcados siguen en principal: lo ya revisado no cambia de bandeja.
+- [ ] Con 4 FP no alcanza: la regla no se silencia.
+
+### (d) `--reactivar` la vuelve a principal
+```powershell
+.\runa.bat reglas --reactivar regex_injection_dos --base $B      # alcanza el final del check_id
+.\runa.bat listar --repo ov6 --base $B | Select-String "cli.js"
+```
+- [ ] "Reactivada: ajinabraham.njsscan.dos.regex_injection.regex_injection_dos." y `cli.js:11` vuelve
+      a **principal**.
+- [ ] En `runa reglas`, la columna silencio dice `reactivada`. Si marcás más FP, no se vuelve a
+      silenciar sola.
+- [ ] Manual: `runa reglas --silenciar node_sqli_injection` → `server.js:13` de cada repo pasa a
+      secundaria; `--reactivar` lo deshace.
+
+### Web y reporte
+- [ ] Hallazgos: filtro **Bandeja** (por defecto principal) y columna "Bandeja". El resumen dice
+      "+N en la otra bandeja". El detalle muestra la bandeja y el motivo.
+- [ ] Revisar con IA con Bandeja = principal revisa solo esa. Con secundaria o todas, el trabajo dice
+      "(con la bandeja secundaria)".
+- [ ] `runa reporte` → cada tarjeta dice "bandeja principal". Arriba: "N fuera de la bandeja
+      principal". Con `--bandeja todas` se ven todas, las secundarias con su motivo.
+
+---
+
 ## Dudas / pendientes anotados
 
 - **OneDrive:** el SPEC recomienda que runa viva fuera de OneDrive. Hoy está en
@@ -918,3 +999,7 @@ Con una terminal o VS Code abierto **adentro** de `repos\<owner>__<repo>`, cerra
 - **Programas que solo están en el assistant** (`scope/<P>.scope.json`, sin CSV en runa): "Cerrar
   programa" no los ofrece (no hay nada de runa.db que cerrar). Para sus hallazgos, usá Limpiar con el
   filtro Programa.
+- **Bandejas y secretos (IMPORTANTE):** en p/secrets, las reglas de claves (AWS, SECRET_KEY…) vienen
+  `audit` / confianza LOW. Con la regla pedida caen en la **secundaria**: en objetivo-vulnerable, las
+  dos claves plantadas (`config.py:6` y `:14`, bugs reales) quedan fuera de la revisión IA por
+  defecto. Decisión abierta: ¿excepción "secretos siempre en principal"?

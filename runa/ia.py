@@ -115,7 +115,7 @@ def _carpetas_afuera(carpetas):
     return afuera
 
 
-def armar_prompt(repo=None, severidades=None, ruta_base=None):
+def armar_prompt(repo=None, severidades=None, ruta_base=None, bandeja="principal"):
     """El prompt: la skill + filtros + reglas del modo no interactivo.
 
     Solo usa texto propio y nombres ya validados (repo = carpeta, severidades de la lista fija).
@@ -125,6 +125,10 @@ def armar_prompt(repo=None, severidades=None, ruta_base=None):
         filtros.append(f"solo el repo {repo} (usá --repo {repo} en listar y contexto)")
     if severidades:
         filtros.append(f"solo severidad {','.join(severidades)} (--severidad {','.join(severidades)})")
+    if bandeja == "todas":
+        filtros.append("incluí también la bandeja secundaria (--bandeja todas en listar y contexto)")
+    else:
+        filtros.append("solo la bandeja principal (--bandeja principal en listar y contexto)")
     if ruta_base:
         filtros.append(f"la base es {Path(ruta_base).as_posix()} (agregá --base {Path(ruta_base).as_posix()} a cada comando)")
     return (
@@ -137,11 +141,12 @@ def armar_prompt(repo=None, severidades=None, ruta_base=None):
     )
 
 
-def armar_comando(claude, repo=None, severidades=None, carpetas=(), ruta_base=None, max_turnos=MAX_TURNOS):
+def armar_comando(claude, repo=None, severidades=None, carpetas=(), ruta_base=None, max_turnos=MAX_TURNOS,
+                  bandeja="principal"):
     """La línea de comando completa de `claude -p` con los permisos mínimos."""
     permitidas = [f"Bash({PYTHON_RUNA} {sub} *)" for sub in SUBCOMANDOS_IA]
     permitidas.append("Edit(./datos/revisiones/**)")   # el JSON de decisiones (Write usa reglas Edit)
-    comando = [claude, "-p", armar_prompt(repo, severidades, ruta_base),
+    comando = [claude, "-p", armar_prompt(repo, severidades, ruta_base, bandeja),
                "--permission-mode", "dontAsk",
                "--output-format", "stream-json", "--verbose",
                "--max-turns", str(max_turnos),
@@ -234,9 +239,12 @@ def correr_claude(ctx, comando, cwd, entorno):
     return estado["resultado"]
 
 
-def revisar(ctx, repo=None, severidades=None, carpetas=(), ruta_base=None):
-    """El trabajo del botón: chequea la suscripción y corre la skill. Devuelve el evento result."""
+def revisar(ctx, repo=None, severidades=None, carpetas=(), ruta_base=None, bandeja="principal"):
+    """El trabajo del botón: chequea la suscripción y corre la skill. Devuelve el evento result.
+
+    `bandeja`: por defecto solo la principal (bandejas.py); "todas" suma la secundaria.
+    """
     claude, entorno = preparar(ctx)
-    comando = armar_comando(claude, repo, severidades, carpetas, ruta_base)
+    comando = armar_comando(claude, repo, severidades, carpetas, ruta_base, bandeja=bandeja)
     ctx.log("Lanzando: claude -p /revisar-hallazgos (permisos mínimos, modo dontAsk)")
     return correr_claude(ctx, comando, RAIZ, entorno)

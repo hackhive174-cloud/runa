@@ -52,6 +52,22 @@ entre las capas y con el asistente de HackerOne):
 - `nota_ia` — explicación de la revisión IA (se completa en la capa 3)
 - `origen_repo` — de qué repo/commit salió
 
+Campos de apoyo para las **bandejas** (no cambian el contrato): `subcategoria`, `confianza`,
+`probabilidad`, `impacto`, sacados de `extra.metadata` de Semgrep (subcategory / confidence /
+likelihood / impact). NULL si la regla no los trae.
+
+### Bandejas: ruido de Semgrep separado ANTES de la revisión IA
+
+- **Principal:** subcategory `vuln` (o sin subcategory) y confidence MEDIUM/HIGH (o sin confidence).
+  Sin metadata → principal (preferimos no perder nada). En un grupo de reglas manda la más confiable.
+- **Secundaria:** subcategory `audit`, confidence LOW, o regla silenciada.
+- **Silenciado automático:** regla con 5+ revisados y 90%+ falsos positivos (sobre todos los repos;
+  umbrales en `config.py`) → sus hallazgos "nuevo" van a secundaria ("regla ruidosa").
+  Manual: `runa reglas --silenciar`; `runa reglas --reactivar` deshace las dos (queda guardado en
+  la tabla `reglas_silenciadas`). Nada se borra.
+- La bandeja se calcula al leer (no se guarda). La revisión IA, `runa contexto`, el reporte HTML y
+  la web usan por defecto la principal; `--bandeja todas` (o el filtro de la web) suma la secundaria.
+
 Export: a la estructura del **bug-bounty-assistant** (`findings/<programa>/`, para su
 skill `report-builder`) y a un **reporte HTML legible**. No inventar formato propio
 para el handoff: usar el que el assistant ya espera.

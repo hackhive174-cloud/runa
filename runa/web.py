@@ -17,7 +17,7 @@ from pathlib import Path
 
 from nicegui import app, ui
 
-from runa import base, contexto, corrida, ia, limpieza, panel, reportar, scope_h1, trabajos
+from runa import bandejas, base, contexto, corrida, ia, limpieza, panel, reportar, scope_h1, trabajos
 from runa.config import PUERTO_WEB
 
 # Rutas: las fija iniciar() (None = las de siempre: datos/runa.db y ../bug-bounty-assistant).
@@ -31,6 +31,7 @@ COLORES_SEVERIDAD = {"crítica": "red-10", "alta": "red-6", "media": "orange-7",
 COLUMNAS = [
     {"name": "severidad", "label": "Severidad", "field": "severidad", "sortable": True, "align": "left"},
     {"name": "estado", "label": "Estado", "field": "estado", "sortable": True, "align": "left"},
+    {"name": "bandeja", "label": "Bandeja", "field": "bandeja", "sortable": True, "align": "left"},
     {"name": "repo", "label": "Repo", "field": "repo", "sortable": True, "align": "left"},
     {"name": "donde", "label": "Dónde", "field": "donde", "sortable": True, "align": "left"},
     {"name": "categoria", "label": "Categoría", "field": "categoria", "sortable": True, "align": "left"},
@@ -42,10 +43,15 @@ TEXTO_MONO = "font-mono text-xs whitespace-pre"
 
 
 def _leer(repo=None, estados=None, severidades=None):
-    """Una conexión corta por lectura: así no se traba la base con la consola."""
+    """Una conexión corta por lectura: así no se traba la base con la consola. Con bandeja anotada."""
+    return _leer_bandeja(repo, estados, severidades)[0]
+
+
+def _leer_bandeja(repo=None, estados=None, severidades=None, bandeja=bandejas.TODAS):
+    """(hallazgos de esa bandeja, cuántos quedaron afuera por la bandeja)."""
     conexion = base.conectar(_RUTA_BASE)
     try:
-        return base.listar(conexion, repo, estados or None, severidades or None)
+        return bandejas.listar(conexion, repo, estados or None, severidades or None, bandeja)
     finally:
         conexion.close()
 
@@ -69,7 +75,7 @@ def _programas(repos):
 def _pestana_hallazgos():
     repos = panel.repos_de(_leer())
     progs = _programas(repos)
-    estado = {"filas": [], "huella": None, "actual": None, "progs": progs}
+    estado = {"filas": [], "huella": None, "actual": None, "progs": progs, "fuera": 0}
 
     with ui.row().classes("w-full items-end gap-3"):
         f_programa = ui.select(["(todos)"] + sorted(progs), value="(todos)", label="Programa").classes("w-44")
@@ -78,6 +84,8 @@ def _pestana_hallazgos():
             .classes("w-72").props("use-chips").mark("filtro")
         f_sev = ui.select(base.SEVERIDADES, multiple=True, value=[], label="Severidad") \
             .classes("w-72").props("use-chips").mark("filtro")
+        # Bandejas: la principal es lo que vale revisar; la secundaria = audit / confianza LOW / silenciadas
+        f_bandeja = ui.select(bandejas.BANDEJAS, value=bandejas.PRINCIPAL, label="Bandeja")             .classes("w-36").mark("filtro-bandeja")
         ui.button("Recargar", icon="refresh", on_click=lambda: recargar(forzar=True)).props("flat")
         ui.button("Limpiar", icon="delete_sweep", color="red",
                   on_click=lambda: limpiar()).props("flat").mark("limpiar")
@@ -100,7 +108,7 @@ def _pestana_hallazgos():
 
     def filtradas():
         repo = None if f_repo.value == "(todos)" else f_repo.value
-        filas = _leer(repo, f_estado.value, f_sev.value)
+        filas, estado["fuera"] = _leer_bandeja(repo, f_estado.value, f_sev.value, f_bandeja.value)
         if f_programa.value != "(todos)":
             filas = panel.filtrar(filas, estado["progs"].get(f_programa.value, []))
         return filas
@@ -123,7 +131,8 @@ def _pestana_hallazgos():
         estado["filas"], estado["huella"] = filas, nueva
         tabla.rows = panel.filas_tabla(filas)
         tabla.update()
-        lbl_resumen.text = panel.resumen(filas)
+        lbl_resumen.text = panel.resumen(filas) + (
+            f" · +{estado['fuera']} en la otra bandeja (filtro Bandeja: todas)" if estado["fuera"] else "")
         if forzar and estado["actual"]:
             mostrar(estado["actual"])
 
@@ -137,7 +146,7 @@ def _pestana_hallazgos():
                 return
             _dibujar_detalle(h, al_guardar=lambda: recargar(forzar=True))
 
-    for control in (f_programa, f_repo, f_estado, f_sev):
+    for control in (f_programa, f_repo, f_estado, f_sev, f_bandeja):
         control.on_value_change(lambda _: recargar(forzar=True))
     tabla.on("rowClick", lambda e: mostrar(e.args[1]["id"]))
     with detalle:
@@ -154,7 +163,8 @@ def _pestana_hallazgos():
             return
         filtros = [f"{n}: {v if isinstance(v, str) else ', '.join(v)}"
                    for n, v in (("Programa", f_programa.value), ("Repo", f_repo.value),
-                                ("Estado", f_estado.value), ("Severidad", f_sev.value))
+                                ("Estado", f_estado.value), ("Severidad", f_sev.value),
+                                ("Bandeja", "" if f_bandeja.value == bandejas.TODAS else f_bandeja.value))
                    if v and v != "(todos)"]
         confirmados = sum(1 for f in filas if f["estado"] == "confirmado")
         with ui.dialog() as dialogo, ui.card():
@@ -184,18 +194,21 @@ def _pestana_hallazgos():
         dialogo.open()
 
     def revisar_con_ia():
-        """Lanza la skill revisar-hallazgos con claude -p sobre los 'nuevo' del filtro actual."""
+        """Lanza la skill revisar-hallazgos con claude -p sobre los 'nuevo' del filtro actual.
+        Bandeja principal: solo esa. Secundaria o todas: la IA revisa las dos (se pidió explícitamente)."""
         repo = None if f_repo.value == "(todos)" else f_repo.value
         severidades = list(f_sev.value or [])
-        pendientes = _leer(repo, ["nuevo"], severidades)
+        bandeja = bandejas.PRINCIPAL if f_bandeja.value == bandejas.PRINCIPAL else bandejas.TODAS
+        pendientes, _ = _leer_bandeja(repo, ["nuevo"], severidades, bandeja)
         if not pendientes:
             ui.notify("No hay hallazgos en estado 'nuevo' con ese repo/severidad.", type="warning")
             return
         carpetas = sorted({h["carpeta"] for h in pendientes if h.get("carpeta")})
-        nombre = f"Revisar con IA: {len(pendientes)} nuevo(s)" + (f" de {repo}" if repo else "")
+        nombre = f"Revisar con IA: {len(pendientes)} nuevo(s)" + (f" de {repo}" if repo else "") +             ("" if bandeja == bandejas.PRINCIPAL else " (con la bandeja secundaria)")
         ruta_base = _RUTA_BASE
         try:
-            trabajos.GESTOR.lanzar(nombre, lambda ctx: ia.revisar(ctx, repo, severidades, carpetas, ruta_base))
+            trabajos.GESTOR.lanzar(nombre, lambda ctx: ia.revisar(ctx, repo, severidades, carpetas, ruta_base,
+                                                                      bandeja=bandeja))
         except trabajos.Ocupado as error:
             ui.notify(str(error), type="warning")
             return
@@ -219,6 +232,8 @@ def _dibujar_detalle(h, al_guardar):
     ui.label(f"id {h['id']} · repo {h.get('origen_repo', '')} · regla {h['regla']}").classes("text-xs text-gray-500")
     if h.get("severidad_semgrep") and h["severidad_semgrep"] != h["severidad"]:
         ui.label(f"severidad ajustada (Semgrep: {h['severidad_semgrep']})").classes("text-xs text-gray-500")
+    if h.get("bandeja"):
+        ui.label(f"bandeja {h['bandeja']}" + (f": {h['motivo_bandeja']}" if h.get("motivo_bandeja") else ""))             .classes("text-xs text-gray-500").mark("detalle-bandeja")
     if h.get("mensaje"):
         ui.label(h["mensaje"]).classes("text-xs text-gray-700")
 

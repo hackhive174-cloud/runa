@@ -70,6 +70,23 @@ class TestWeb(ConAssistantTemporal, unittest.IsolatedAsyncioTestCase):
         self.assertEqual((f["estado"], f["severidad"], f["nota_ia"], f["severidad_ajustada"]),
                          ("confirmado", "crítica", "REAL. desde la web", 1))
 
+    async def test_filtro_bandeja(self):
+        # Un hallazgo con confianza LOW: por defecto (bandeja principal) no se ve, pero se avisa
+        self.conexion.execute("UPDATE hallazgos SET confianza = 'LOW' WHERE id = ?", (ID_SQLI_PY,))
+        self.conexion.commit()
+        async with user_simulation(self.web.raiz) as user:
+            await user.open("/")
+            await user.should_see("7 hallazgo(s) · nuevo: 7 · +1 en la otra bandeja")
+            user.find(marker="filtro-bandeja").elements.pop().value = "secundaria"
+            await user.should_see("1 hallazgo(s)")
+            tabla = user.find(marker="tabla").elements.pop()
+            self.assertEqual([r["id"] for r in tabla.rows], [ID_SQLI_PY])
+            self.assertEqual(tabla.rows[0]["bandeja"], "secundaria")
+            user.find(marker="tabla").trigger("rowClick", [None, {"id": ID_SQLI_PY}])
+            await user.should_see("bandeja secundaria: confianza baja (LOW)")
+            user.find(marker="filtro-bandeja").elements.pop().value = "todas"
+            await user.should_see("8 hallazgo(s)")
+
     async def test_limpiar_borra_solo_lo_filtrado(self):
         base.marcar(self.conexion, ID_SQLI_PY, "falso-positivo")
         async with user_simulation(self.web.raiz) as user:
@@ -244,8 +261,8 @@ class TestWeb(ConAssistantTemporal, unittest.IsolatedAsyncioTestCase):
     async def test_boton_ia_lanza_la_revision_con_el_filtro(self):
         from runa import ia, trabajos
         llamadas = []
-        def falso(ctx, repo, severidades, carpetas, ruta_base):
-            llamadas.append((repo, severidades, carpetas, ruta_base))
+        def falso(ctx, repo, severidades, carpetas, ruta_base, bandeja):
+            llamadas.append((repo, severidades, carpetas, ruta_base, bandeja))
             ctx.log("revisión falsa")
         with mock.patch.object(ia, "ruta_claude", return_value="claude.exe"), \
                 mock.patch.object(ia, "revisar", falso):
@@ -255,7 +272,7 @@ class TestWeb(ConAssistantTemporal, unittest.IsolatedAsyncioTestCase):
                 user.find(marker="revisar-ia").click()
                 trabajos.GESTOR.actual.esperar(10)
                 await user.should_see("Revisar con IA: 8 nuevo(s) arrancó")
-        repo, severidades, carpetas, ruta_base = llamadas[0]
-        self.assertEqual((repo, severidades, ruta_base), (None, [], self.ruta_base))
+        repo, severidades, carpetas, ruta_base, bandeja = llamadas[0]
+        self.assertEqual((repo, severidades, ruta_base, bandeja), (None, [], self.ruta_base, "principal"))
         self.assertEqual(len(carpetas), 1)                    # la carpeta del objetivo
         self.assertEqual(trabajos.GESTOR.actual.estado, trabajos.TERMINADO)

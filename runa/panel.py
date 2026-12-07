@@ -76,6 +76,7 @@ def filas_tabla(filas):
         "id": f["id"],
         "severidad": f["severidad"],
         "estado": f["estado"],
+        "bandeja": f.get("bandeja", ""),
         "repo": nombre_repo(f["origen_repo"]),
         "donde": f"{f['archivo']}:{f['linea']}",
         "categoria": f["categoria"],
@@ -86,7 +87,7 @@ def filas_tabla(filas):
 def huella(filas):
     """Resumen corto de lo que importa mostrar. Si cambia, la web recarga la tabla
     (así ve lo que se marcó desde la consola sin pisar lo que estás mirando)."""
-    texto = "|".join(f"{f['id']}:{f['estado']}:{f['severidad']}:{f.get('nota_ia') or ''}"
+    texto = "|".join(f"{f['id']}:{f['estado']}:{f['severidad']}:{f.get('bandeja', '')}:{f.get('nota_ia') or ''}"
                      for f in filas)
     return hashlib.sha1(texto.encode("utf-8")).hexdigest()
 

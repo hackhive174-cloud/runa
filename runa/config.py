@@ -18,6 +18,14 @@ REGLAS = ["p/default", "p/secrets", "p/nodejsscan"]
 EXCLUIR_RUIDO = ("examples", "example", "docs", "test", "tests", "__tests__", "e2e",
                  "fixtures", "__fixtures__", "*.md", "*.mdx")
 
+# Bandejas (runa/bandejas.py): separar el ruido de Semgrep antes de la revisión IA.
+# Confianza de la regla (metadata de Semgrep) que alcanza para la bandeja PRINCIPAL.
+CONFIANZA_PRINCIPAL = ("MEDIUM", "HIGH")
+# Silenciado automático: una regla con al menos tantos hallazgos revisados y esta proporción
+# (o más) de falsos positivos manda sus hallazgos "nuevo" a la bandeja SECUNDARIA.
+SILENCIO_MIN_REVISADOS = 5
+SILENCIO_MIN_FP = 0.90
+
 # Rangos de más de estas líneas no se agrupan con otros hallazgos
 # (ver hallazgos.agrupar): un rango gigante "se comería" bugs distintos.
 MAX_LINEAS_PARA_AGRUPAR = 10

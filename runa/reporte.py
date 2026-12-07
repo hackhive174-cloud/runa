@@ -70,6 +70,14 @@ def _ajuste_html(h):
     return ""
 
 
+def _bandeja_html(h):
+    """Etiqueta de bandeja (bandejas.py): principal / secundaria + el motivo."""
+    if not h.get("bandeja"):
+        return ""
+    motivo = f": {_e(h['motivo_bandeja'])}" if h.get("motivo_bandeja") else ""
+    return f' · <span class="bandeja bandeja-{_ancla(h["bandeja"])}">bandeja {_e(h["bandeja"])}{motivo}</span>'
+
+
 def _tarjeta_html(h):
     """Un hallazgo: archivo:línea, severidad, categoría, regla, mensaje y código."""
     lineas = f"{h['linea']}" if not h.get("linea_fin") or h["linea_fin"] == h["linea"] \
@@ -92,7 +100,7 @@ def _tarjeta_html(h):
     <span class="cat">{_e(h['categoria'])}</span>
     <span class="estado estado-{_ancla(h.get('estado', 'nuevo'))}">{_e(h.get('estado', 'nuevo'))}</span>
   </header>
-  <div class="regla">Regla: <code>{_e(h['regla'])}</code>{_ajuste_html(h)}</div>
+  <div class="regla">Regla: <code>{_e(h['regla'])}</code>{_ajuste_html(h)}{_bandeja_html(h)}</div>
   {otras_html}
   <p class="mensaje">{_e(h.get('mensaje', ''))}</p>
   {_fragmento_html(h)}
@@ -138,7 +146,7 @@ def agrupar(hallazgos):
     return resultado
 
 
-def _estados_html(hallazgos, ocultos):
+def _estados_html(hallazgos, ocultos, secundarios=0, bandeja=None):
     """Renglón bajo el resumen: cuántos hay en cada estado (+ cuántos se ocultaron)."""
     conteo = Counter(h.get("estado", "nuevo") for h in hallazgos)
     partes = [f'<span class="estado estado-{_ancla(e)}">{_e(e)}: {n}</span>'
@@ -146,10 +154,13 @@ def _estados_html(hallazgos, ocultos):
                                  if par[0] in ESTADOS else 99)]
     if ocultos:
         partes.append(f'<span class="ocultos">{ocultos} falso(s) positivo(s) oculto(s)</span>')
+    if secundarios:
+        partes.append(f'<span class="ocultos">{secundarios} fuera de la bandeja {_e(bandeja or "principal")} '
+                      f'(ver todo: <code>runa reporte --bandeja todas</code>)</span>')
     return '<p class="estados">Estados: ' + " ".join(partes) + "</p>" if partes else ""
 
 
-def generar_html(hallazgos, titulo="runa — reporte", fecha=None, ocultos=0):
+def generar_html(hallazgos, titulo="runa — reporte", fecha=None, ocultos=0, secundarios=0, bandeja=None):
     """Arma el HTML completo del reporte a partir de una lista de hallazgos.
 
     `ocultos` = cuántos se sacaron antes (ej: falsos positivos con --ocultar-fp);
@@ -193,7 +204,7 @@ def generar_html(hallazgos, titulo="runa — reporte", fecha=None, ocultos=0):
 </header>
 <main>
 {_resumen_html(conteo, len(hallazgos))}
-{_estados_html(hallazgos, ocultos)}
+{_estados_html(hallazgos, ocultos, secundarios, bandeja)}
 <nav class="indice"><ul>{"".join(indice)}</ul></nav>
 {"".join(cuerpo)}
 </main>
@@ -209,7 +220,7 @@ def sin_falsos_positivos(hallazgos):
     return quedan, len(hallazgos) - len(quedan)
 
 
-def escribir(hallazgos, ruta=None, nombre_repo=None, ocultos=0):
+def escribir(hallazgos, ruta=None, nombre_repo=None, ocultos=0, secundarios=0, bandeja="principal"):
     """Genera el reporte y lo guarda en disco. Devuelve la ruta del archivo.
 
     Por defecto: reportes/runa-<repo>.html (o reportes/runa-todos.html si no hay filtro).
@@ -220,7 +231,8 @@ def escribir(hallazgos, ruta=None, nombre_repo=None, ocultos=0):
     ruta = Path(ruta)
     ruta.parent.mkdir(parents=True, exist_ok=True)
     titulo = f"runa — {nombre_repo.split('@')[0]}" if nombre_repo else "runa — todos los repos"
-    ruta.write_text(generar_html(hallazgos, titulo=titulo, ocultos=ocultos), encoding="utf-8")
+    ruta.write_text(generar_html(hallazgos, titulo=titulo, ocultos=ocultos,
+                                       secundarios=secundarios, bandeja=bandeja), encoding="utf-8")
     return ruta
 
 
@@ -276,6 +288,9 @@ pre > span { display: block; padding: 0 14px; }
 pre .num { color: #6c7489; user-select: none; }
 pre .bug { background: rgba(229, 57, 53, .28); border-left: 3px solid #e53935; padding-left: 11px; }
 .ajuste { color: #7a1fa2; font-weight: 600; }
+.bandeja { font-size: 12px; padding: 1px 6px; border-radius: 8px; }
+.bandeja-principal { background: #e8f5e9; color: #2e7d32; }
+.bandeja-secundaria { background: #eceff1; color: #546e7a; }
 .nota { white-space: pre-wrap; }
 .nota { margin-top: 10px; background: #fff8e1; border-left: 4px solid #f9a825; padding: 8px 12px; font-size: 14px; }
 .pie { margin-top: 8px; font-size: 12px; color: #7a8396; }
