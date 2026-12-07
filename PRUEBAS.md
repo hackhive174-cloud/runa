@@ -673,6 +673,70 @@ vercel descartados por la org: los 6 "FUERA DE ALCANCE" que hay son de better-au
 
 ---
 
+## Extra — Skill revisar-hallazgos: menos DUDOSO, más decisión
+
+El skill dejaba como DUDOSO hallazgos que eran ruido. Caso real: `488ab199abef` (vercel-labs__skills,
+`src/commands/remove.ts:448`, regla njsscan `regex_injection_dos`). Marcó
+`relative(cwd, path).split(sep)[0]`: ahí no hay ninguna RegExp (`sep` = `path.sep`, constante) y el
+repo es una CLI local. La IA, en vez de descartarlo, se fue a buscar regex en otras funciones.
+
+Reglas nuevas del paso 3 de [SKILL.md](.claude/skills/revisar-hallazgos/SKILL.md), en este orden:
+1. **Clasificar el repo primero:** servicio expuesto / librería / herramienta local-CLI (README,
+   package.json, setup). Va en cada nota.
+2. **Juzgar solo la línea marcada:** si ahí no está la construcción de la regla → FALSO-POSITIVO,
+   sin buscarla en otras funciones (si existiera, Semgrep la habría marcado aparte).
+3. **Filtro del atacante:** quién es / ¿controla el input? / ¿qué gana? Si falla una → FALSO-POSITIVO.
+4. **Por tipo de repo:** en una CLI, DoS/ReDoS/path traversal/command injection con input del propio
+   usuario → FALSO-POSITIVO (salvo fuente externa: archivo descargado, repo remoto, red).
+   `path.sep`, `os.sep` y literales nunca son input controlable.
+5. **DUDOSO solo con pregunta concreta:** archivo + función. Si no, se decide.
+6. **Nota con formato fijo:** `VEREDICTO` / `Tipo de repo` / `Línea` / `Atacante / Input / Ganancia`
+   (/ `Falta verificar` si es DUDOSO).
+
+Caso nuevo en el objetivo: `objetivo-vulnerable/cli.js` es un **falso positivo plantado**. Es la
+misma construcción (`relative(cwd, path).split(sep)[0]` en una CLI) y Semgrep la marca con la
+misma regla (`cli.js:11`, categoría "otro"). Ahora objetivo-vulnerable da **9 hallazgos** (antes 8).
+
+### 1. Tests automáticos
+- [ ] `OK`, 155 tests. Con `$env:RUNA_TEST_SEMGREP=1`, el de punta a punta exige también `cli.js:11`.
+
+### 2. Re-revisar el caso real `488ab199abef`
+Vuelve a "nuevo" (hoy está en "revisado" con la nota DUDOSO vieja) y se revisa solo ese repo:
+```powershell
+.\runa.bat marcar 488ab199abef --estado nuevo
+```
+En Claude Code, en la carpeta `runa` (reabrilo para que tome el skill nuevo):
+```
+/revisar-hallazgos solo el 488ab199abef de vercel-labs__skills
+```
+(o desde la web: Hallazgos → Repo `vercel-labs__skills` → Revisar con IA. Ojo: revisa todos los
+"nuevo" de ese repo, no solo este.)
+
+Resultado esperado:
+- [ ] `488ab199abef` queda **falso-positivo** (no `revisado`).
+- [ ] La nota tiene el formato fijo, más o menos:
+  ```
+  VEREDICTO: FALSO-POSITIVO
+  Tipo de repo: herramienta local / CLI
+  Línea: relative(cwd, path).split(sep)[0] parte una ruta; no hay RegExp (sep = path.sep, constante).
+  Atacante / Input / Ganancia: el propio usuario / su propia ruta / nada.
+  ```
+- [ ] En el log o la conversación, la IA **no** sale a leer `pathsOverlap()` ni
+      `computeSkillFolderHash()` buscando una regex.
+
+### 3. Lo mismo con el objetivo de prueba (sin repos reales)
+```powershell
+.\runa.bat objetivo-vulnerable
+.\runa.bat marcar 2535 366d 3866 f8fd 43a3 25ad 5e48 31d8 e2fb --estado nuevo
+```
+`/revisar-hallazgos solo los de objetivo-vulnerable`
+- [ ] `e2fb24480815` (`cli.js:11`) → **falso-positivo**, "Tipo de repo" dice CLI (la parte `cli.js`
+      del repo; el resto es servicio: app Flask / Express).
+- [ ] Los 5 plantados siguen **confirmados** y los 2 de ruido de antes (`debug=True`, CSRF) siguen
+      **falso-positivo**, todos con la nota en el formato nuevo.
+
+---
+
 ## Dudas / pendientes anotados
 
 - **OneDrive:** el SPEC recomienda que runa viva fuera de OneDrive. Hoy está en

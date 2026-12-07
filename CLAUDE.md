@@ -124,7 +124,9 @@ py -3.10 -m venv .venv
 ## Objetivo de prueba
 
 `objetivo-vulnerable/`: archivos chicos con bugs **plantados a propósito** (SQLi, secreto
-hardcodeado, XSS). Se escanea esto para probar todo, nunca repos reales durante el desarrollo.
+hardcodeado, XSS), más un **falso positivo plantado** (`cli.js`: Semgrep ve "RegExp" en un
+`split(path.sep)` de una CLI; la IA lo tiene que descartar). Se escanea esto para probar todo,
+nunca repos reales durante el desarrollo.
 Los "secretos" ahí son **falsos**.
 
 ## Flujo de trabajo (obligatorio)

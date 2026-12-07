@@ -21,8 +21,9 @@ Todo lo hago con **comandos de runa** (nunca SQL a mano). Desde la carpeta de ru
 - **Secretos:** nunca pruebo una clave/token contra el servicio real (eso es tocar un
   sistema de terceros y requiere scope + aprobación). En la nota digo si _parece_ real
   y cómo se validaría, y lo dejo para el usuario.
-- **No invento.** Si el código no alcanza para decidir, el estado es `revisado` y la nota
-  dice qué falta mirar. Prefiero un `revisado` honesto a un `confirmado` dudoso.
+- **No invento.** Si el código no alcanza para decidir, el estado es `revisado` (DUDOSO) y la
+  nota dice **exactamente** qué falta mirar (archivo + función). Prefiero un `revisado` honesto
+  a un `confirmado` dudoso, pero un DUDOSO sin pregunta concreta no vale: decido (regla 5).
 - No copio secretos completos en la nota (los recorto: `AKIA…R6T1`).
 
 ## Pasos
@@ -60,23 +61,73 @@ archivo real (las líneas del bug marcadas con `>>`), y la ruta completa del arc
 
 ### 3. Razonar cada hallazgo
 
-**Paso 0: ¿está dentro del alcance?** Si la instruction **que aplica a ese repo** (ver arriba:
+Evalúo **en este orden** y corto en cuanto una regla decide.
+
+**Regla 1 — Clasificar el repo PRIMERO (una vez por repo, antes del primer hallazgo).**
+Miro `README*`, `package.json` (`bin`, `main`, `exports`, dependencias tipo express/next/fastify),
+`setup.py` / `pyproject.toml` (`console_scripts`, flask/django), `Dockerfile`, y decido:
+
+- **servicio expuesto:** web app, API, servidor (recibe requests de terceros por red);
+- **librería:** la importan otros proyectos y le pasan input que puede venir de terceros;
+- **herramienta local / CLI:** la corre el propio usuario en su máquina, sobre sus archivos.
+
+Si el repo mezcla (monorepo, o una lib con una CLI adentro), clasifico **la parte** (paquete o
+archivo) donde está el hallazgo. Guardo la clasificación y la pongo en **cada** nota.
+
+**Paso 0 — ¿está dentro del alcance?** Si la instruction **que aplica a ese repo** (ver arriba:
 la del repo listado, o la de la org solo si el repo NO está listado aparte) deja afuera ese tipo
 de bug o esa parte del repo (ej.: "solo core library, no ejemplos ni docs", "fuera de scope:
 dependencias desactualizadas / buenas prácticas"), el hallazgo es `falso-positivo` **para este
-programa**, aunque el patrón sea real. La nota empieza con `FUERA DE ALCANCE:` y cita la regla.
+programa**, aunque el patrón sea real. Veredicto FALSO-POSITIVO, y en "Línea" va
+`FUERA DE ALCANCE:` con la regla citada.
 Nunca descarto un bug de código de un repo listado aparte por una exclusión de la fila de la org.
 
-Después, para cada uno me pregunto, en este orden:
+**Regla 2 — Juzgar SOLO la línea marcada.** Miro la línea `>>` y su sentencia inmediata (la
+expresión completa si sigue en la línea de abajo). Si ahí **no aparece la construcción que la
+regla describe** (regla de RegExp y no hay `RegExp(` ni literal `/.../`; regla de SQL y no hay
+query; regla de `exec` y no hay ejecución de comandos…), es **FALSO-POSITIVO** y listo.
+**No salgo a buscar el patrón en otras funciones ni en otros archivos:** si existiera en otro
+lado, Semgrep lo habría marcado como otro hallazgo (con su propio id). Sí puedo leer más código
+para la regla 3 (de dónde viene un dato de **esta** línea), no para "salvar" el hallazgo.
 
-1. **¿Llega dato controlado por un atacante?** (parámetro HTTP, header, cookie, body,
-   archivo subido, mensaje de cola…). Sigo la variable hacia atrás hasta su origen.
-2. **¿Llega sin protección al lugar peligroso?** (consulta SQL, HTML, shell, ruta de
+**Regla 3 — Filtro del atacante.** Respondo siempre las 3 preguntas (van en la nota):
+
+1. **¿Quién es el atacante?** remoto (sin cuenta) / otro usuario (con cuenta, otro tenant) /
+   el propio usuario.
+2. **¿Controla el input?** Rastreo de dónde viene el dato de la línea: constante del lenguaje,
+   literal, config local, variable de entorno, argumento de la CLI, archivo del propio usuario,
+   request HTTP, archivo subido, respuesta de red, repo remoto…
+3. **¿Qué gana?** Algo que no tenía: leer/escribir datos ajenos, ejecutar código en una máquina
+   ajena, tirar un servicio que usan otros, tomar una cuenta.
+
+Si alguna falla (el único "atacante" es el propio usuario, nadie externo controla el dato, o no
+gana nada que no tuviera ya) → **FALSO-POSITIVO**.
+
+**Regla 4 — Reglas por tipo de repo.**
+
+- **CLI / herramienta local:** DoS, ReDoS, path traversal o command injection con input que solo
+  da el propio usuario (argumentos, su cwd, su config, sus archivos) → **FALSO-POSITIVO**. Salvo
+  que el dato venga de una fuente externa no confiable: archivo descargado, repo remoto clonado,
+  paquete de un registry, respuesta de red. Ahí sí sigo evaluando.
+- **Constantes del lenguaje** (`path.sep`, `os.sep`, `path.delimiter`, `os.EOL`, literales
+  escritos en el código) **nunca** son input controlable.
+- **Librería:** asumo que quien la usa le puede pasar input de terceros por la API pública
+  (funciones exportadas), no por funciones internas que la lib llama con valores propios.
+- **Servicio expuesto:** el método de siempre: origen del dato → sink → protecciones (abajo).
+
+**Regla 5 — DUDOSO solo con pregunta concreta.** Uso DUDOSO (estado `revisado`) **solo** si puedo
+escribir exactamente qué falta verificar y dónde: archivo + función (ej. "falta ver si
+`src/api/upload.ts` → `handleUpload()` valida `filename` antes de llamar a `saveFile`"). Si no
+puedo nombrarlo, decido: REAL o FALSO-POSITIVO.
+
+Si pasó las reglas 1-4, para el resto me pregunto:
+
+1. **¿Llega sin protección al lugar peligroso?** (consulta SQL, HTML, shell, ruta de
    archivo, deserializador, request saliente…). Busco sanitización, parametrización,
    escape automático del framework, validación, allowlists.
-3. **¿Es alcanzable?** ¿La función/ruta se usa? ¿Es código de tests, ejemplo o muerto?
+2. **¿Es alcanzable?** ¿La función/ruta se usa? ¿Es código de tests, ejemplo o muerto?
    ¿Solo corre en desarrollo?
-4. **¿Qué impacto real tiene?** Eso define la severidad.
+3. **¿Qué impacto real tiene?** Eso define la severidad.
 
 Criterios por categoría (guía, no dogma):
 
@@ -116,17 +167,30 @@ Un archivo en `datos/revisiones/revision-AAAAMMDD-HHMM.json` (con la herramienta
     "id": "2535744e5026",
     "estado": "confirmado",
     "severidad": "crítica",
-    "nota": "REAL. El parámetro ?nombre (request.args) va directo a un f-string en cursor.execute (línea 19), sin parametrizar. Sin autenticación. Explotación: ?nombre=' OR '1'='1 devuelve toda la tabla. Severidad crítica: lectura de la base sin login. Arreglo: cursor.execute('... WHERE nombre = ?', (nombre,))."
+    "nota": "VEREDICTO: REAL\nTipo de repo: servicio expuesto (app Flask)\nLínea: ?nombre (request.args) va directo a un f-string en cursor.execute, sin parametrizar.\nAtacante / Input / Ganancia: remoto sin login / controla ?nombre / lee toda la tabla (?nombre=' OR '1'='1). Crítica. Arreglo: cursor.execute('... WHERE nombre = ?', (nombre,))."
+  },
+  {
+    "id": "488ab199abef",
+    "estado": "falso-positivo",
+    "nota": "VEREDICTO: FALSO-POSITIVO\nTipo de repo: herramienta local / CLI\nLínea: relative(cwd, path).split(sep)[0] parte una ruta; no hay RegExp (sep = path.sep, constante).\nAtacante / Input / Ganancia: el propio usuario / su propia ruta / nada."
   }
 ]
 ```
 
-- `estado`: `confirmado` (bug real), `falso-positivo` (ruido) o `revisado` (no alcanza
-  para decidir).
+- `estado`: `confirmado` (REAL), `falso-positivo` (FALSO-POSITIVO) o `revisado` (DUDOSO).
 - `severidad`: opcional; solo si cambia. Queda fija aunque se re-escanee.
-- `nota` (español, claro, 2-6 líneas): empieza con **REAL / FALSO POSITIVO / DUDOSO**,
-  después el **por qué** (origen del dato → sink → protección), cómo se explotaría o
-  qué lo impide, por qué esa severidad, y el arreglo en una línea.
+- `nota`: **formato fijo**, corto y en español, una cosa por renglón (`\n` en el JSON):
+
+  ```
+  VEREDICTO: REAL | FALSO-POSITIVO | DUDOSO
+  Tipo de repo: servicio expuesto | librería | herramienta local / CLI (+ qué es, en 2-3 palabras)
+  Línea: qué hace realmente esa línea (o FUERA DE ALCANCE: <regla del scope>)
+  Atacante / Input / Ganancia: quién / de dónde viene el dato / qué gana
+  Falta verificar: archivo + función          <- solo si es DUDOSO
+  ```
+
+  Si es REAL, al final del renglón "Atacante / Input / Ganancia" agrego la severidad con su
+  motivo y el arreglo en una línea. Nada de párrafos largos.
 
 ### 5. Aplicar y mostrar
 
@@ -147,7 +211,9 @@ modo `dontAsk` y con permisos mínimos: solo puedo correr `./.venv/Scripts/pytho
 runa listar|contexto|aplicar|marcar|reporte ...`, leer archivos y escribir en `datos/revisiones/`.
 Todo lo demás se niega solo. Entonces:
 
-- **No pregunto nada** (no hay nadie): si algo no alcanza, `revisado` + qué falta en la nota.
+- **No pregunto nada** (no hay nadie): si algo no alcanza, `revisado` (DUDOSO) + "Falta
+  verificar: archivo + función" en la nota (regla 5; si no lo puedo nombrar, decido).
+- Clasifico el repo (regla 1) leyendo su README / package.json con Read, una vez por repo.
   Si aparece `AVISO: sin ruta del repo`, lo marco `revisado` y la nota pide re-escanear.
 - Uso **siempre** la forma Bash de arriba (no `runa.bat`) y un comando por llamada (sin `&&` ni `|`).
 - Al regenerar el reporte agrego `--no-abrir` (no hay navegador que abrir).

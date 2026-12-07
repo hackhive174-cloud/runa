@@ -31,6 +31,8 @@ class TestPuntaAPunta(unittest.TestCase):
             for plantado in [("app.py", 19), ("app.py", 28), ("config.py", 6),
                              ("server.js", 13), ("server.js", 22)]:
                 self.assertIn(plantado, lugares)
+            # Falso positivo plantado: "RegExp" en un split(sep) de una CLI (la IA lo descarta)
+            self.assertIn(("cli.js", 11), lugares)
             self.assertEqual(len(filas), len(lugares), "hay hallazgos repetidos")
         finally:
             shutil.rmtree(carpeta_tmp, ignore_errors=True)
