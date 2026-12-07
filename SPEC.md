@@ -20,14 +20,19 @@ Vive en `hackhive/runa/`. Reusa las convenciones de mirador (git desde el commit
   comunidad). NO reinventar un analizador con regex casero.
 - **La "IA" NO es por API.** Es un **skill en Claude Code** que lee los hallazgos
   de runa y hace la revisión profunda/contextual, usando la suscripción del
-  usuario. Sin costo por token. (Una clave API opcional queda para el futuro, si
-  algún día se quiere automatizar sin la persona presente.)
+  usuario. Sin costo por token. Se dispara de dos formas, siempre con la
+  suscripción: a mano desde VS Code (`/revisar-hallazgos`) o desde la web con
+  Claude Code en modo no interactivo (`claude -p`, ver Fase 6c). **Nunca** con
+  clave API.
 - **Dos capas, en orden:**
   1. Semgrep → pasada ancha, rápida, encuentra patrones peligrosos conocidos.
   2. IA (skill) → revisa los hallazgos sospechosos, entiende el contexto, explica
      por qué es (o no es) vulnerable, y caza bugs de lógica que el patrón no ve.
 - **Salida: SQLite + un reporte HTML** que se abre solo en el navegador (sin
   servidor, sin API). Lo visual sale barato.
+- **Web local con NiceGUI** (Fase 6, como mirador), solo en `127.0.0.1`. Usa **la
+  misma `datos/runa.db`** que la consola: lo que se haga en VS Code se ve en la web
+  y al revés. La web no tiene lógica propia: llama a las mismas funciones que la CLI.
 - Windows + Python 3.10. Se corre con el `.venv` (como mirador).
 
 ---
@@ -108,34 +113,108 @@ severidad. SIN API: corre dentro de Claude Code.
 ✅ "Le paso los hallazgos al skill y vuelve con explicaciones y falsos-positivos
 descartados."
 
-### Fase 5 — Conexión con mirador y bug-bounty-assistant
+### Fase 5 — Export al bug-bounty-assistant
 
-- Importar un repo que mirador bajó con su "Git Exposed".
-- Exportar hallazgos confirmados a la estructura que YA usa el bug-bounty-assistant
-  (otra herramienta de hackhive): escribir en `findings/<programa>/` con el formato
-  que su skill `report-builder` espera, y respetar sus `scope/<programa>.scope.json`.
-  NO inventar un formato nuevo: runa se enchufa al que ya existe.
-  ✅ "Exporto un hallazgo confirmado y el report-builder del assistant lo arma para
-  HackerOne."
+Comando `runa exportar --programa <nombre>`: escribe los hallazgos **confirmados**
+en `findings/<programa>/` del bug-bounty-assistant, con el formato que su skill
+`report-builder` ya espera (y respetando su `scope/<programa>.scope.json`).
+NO inventar un formato nuevo: antes de programar, leer el report-builder y copiar
+su formato tal cual.
 
-### Fase 6 — App web (FUTURO, opcional)
+- La lógica vive en una **función reutilizable** en su propio módulo (lógica pura
+  separada de la CLI), porque después la llama la web (Fase 6d).
+- La CLI solo parsea argumentos y llama a esa función.
 
-Recién cuando las fases 0-5 funcionen bien por consola. La app web NO reemplaza el
-cerebro: lo envuelve. La idea: una pantalla (estilo mirador / NiceGUI) donde
+✅ "Exporto un hallazgo confirmado y el report-builder del assistant lo arma para
+HackerOne."
 
-1. pegás un repo (URL o carpeta), 2) corre el escaneo (Semgrep), 3) muestra los
-   hallazgos en una tabla interactiva (el reporte HTML pero vivo), 4) marcás
-   falsos-positivos y exportás. O sea: lo visual encima del pipeline que ya existe.
+### Fase 6 — Web local con NiceGUI (ya NO es opcional)
 
-Decisión clave de esta fase — DÓNDE corre la IA:
+Web **local** (igual que mirador), escuchando solo en `127.0.0.1`. Usa la **misma
+`datos/runa.db`** que la consola. La web envuelve el pipeline, no lo reemplaza:
+cada botón llama a las mismas funciones que la CLI. Se hace en sub-fases, cada una
+con tests en verde, commit y PARAR.
 
-- **Híbrida (recomendada, sin costo):** la web hace escaneo + tabla + triage +
-  export; la revisión IA se sigue corriendo como skill en Claude Code (suscripción,
-  sin API). Menos "un botón", pero gratis.
-- **Web con botón de IA (cuesta):** un botón "revisar con IA" en la pantalla →
-  necesita clave API → paga por uso. UX más linda, pero con costo.
-  Arrancar híbrida; sumar la API solo si más adelante se quiere el clic mágico y se
-  acepta el gasto.
+#### 6a — Esqueleto web
+
+- Lista de hallazgos con filtros por **programa, repo, estado y severidad**.
+- Detalle de un hallazgo: código alrededor + `nota_ia`.
+- Marcar estado (y severidad) desde la web, con la misma validación que `runa marcar`.
+- Sección **"Mis reportes"**: abre con un click los reportes HTML de `reportes/` y
+  los findings exportados (Fase 5).
+
+✅ "Marco un hallazgo en la web y `runa listar` en la consola lo muestra cambiado (y
+al revés)."
+
+#### 6b — Scope + Run
+
+- Subir **uno o varios CSV de scope de HackerOne** (reglas abajo).
+- Elegir repos con casillas → botón **Run**: clonar + Semgrep, con el progreso en
+  pantalla.
+- Programa + scope + repos quedan guardados en `runa.db`.
+
+✅ "Subo el CSV de un programa, tildo un repo, aprieto Run y aparecen sus hallazgos
+filtrados por ese programa."
+
+#### 6c — Botón "Revisar con IA"
+
+Ejecuta Claude Code en modo no interactivo (`claude -p`) con la **suscripción del
+usuario, NUNCA por API**, para que corra la skill `revisar-hallazgos`. A la IA se le
+pasa la `instruction` del scope de cada repo para que descarte lo que esté fuera de
+alcance.
+
+✅ "Aprieto Revisar con IA, veo el log en pantalla y los hallazgos quedan con
+`nota_ia` y estado, igual que si corriera la skill desde VS Code."
+
+#### 6d — Botón "Generar reporte"
+
+Exporta (función de la Fase 5) y corre el `report-builder` del bug-bounty-assistant
+con `claude -p`. El resultado aparece en "Mis reportes".
+
+✅ "Aprieto Generar reporte y el reporte para HackerOne aparece en Mis reportes."
+
+---
+
+## Reglas del CSV de scope de HackerOne (Fase 6b)
+
+Ejemplo real esperado en `ejemplos/scopes_vercel.csv` (**todavía no está en el
+repo**: hay que agregarlo antes de programar 6b; ver PRUEBAS.md).
+
+- Leerlo con el módulo **`csv`** de Python (no con `split`): hay campos entre
+  comillas con saltos de línea adentro.
+- runa solo usa filas con `asset_type == SOURCE_CODE`.
+- Solo cuentan las filas con `eligible_for_bounty == true` **y**
+  `eligible_for_submission == true`. Las demás se muestran marcadas como **"no paga"**.
+- `https://github.com/<owner>/<repo>` → repo clonable.
+- `https://github.com/<owner>` (org sola) → **NO se clona**. Se muestra aparte, con
+  su `instruction`.
+- Filas `URL` / `WILDCARD` / `OTHER` → se muestran como **"no es para runa"**.
+- Se guarda la columna **`instruction`** de cada repo, se muestra en la web y se le
+  pasa a la IA en la revisión, para que descarte lo fuera de alcance (ej.:
+  better-auth: solo core, no ejemplos ni docs).
+- Nombre del programa: sale del nombre del archivo (`scopes_for_<programa>_at_...`),
+  **editable** en la web.
+- Varios CSV: se unen **sin duplicar repos**. Programa + scope + repos se guardan en
+  `runa.db`.
+- Clonar con `git clone --depth 1` en `repos/<owner>__<repo>`. Si ya existe, se
+  actualiza en lugar de clonar de nuevo.
+- Por defecto **ningún repo viene tildado**: hay repos enormes (next.js, turborepo).
+
+---
+
+## Reglas para `claude -p` (Fases 6c y 6d)
+
+- **Antes de programar 6c**, verificar en la documentación oficial de Claude Code
+  las flags exactas (`-p`, `--allowedTools`, etc.). No inventarlas.
+- Solo con la **suscripción** del usuario, nunca por API. (Ojo: si en el entorno hay
+  una `ANTHROPIC_API_KEY`, Claude Code puede usarla en vez de la suscripción; hay
+  que verificar en la documentación cómo evitarlo y hacerlo al lanzar el proceso.)
+- Si `claude` no está en el PATH: el botón queda **deshabilitado** con el mensaje
+  "corré la skill desde VS Code".
+- Permisos mínimos con `--allowedTools` (solo los comandos de runa y lectura del
+  repo escaneado). **Prohibido `--dangerously-skip-permissions`.**
+- **Un trabajo a la vez**, en segundo plano, con el log en pantalla y botón
+  **Cancelar**.
 
 ---
 
@@ -143,16 +222,20 @@ Decisión clave de esta fase — DÓNDE corre la IA:
 
 - Análisis que ejecuta el código (DAST) — eso es mirador.
 - Motor de reglas propio (usamos Semgrep).
-- IA por API (usamos skill en Claude Code).
+- IA por API (la IA es Claude Code con la suscripción: skill o `claude -p`).
+- Web expuesta a la red: la web de runa es solo `127.0.0.1`.
 - Soporte de todos los lenguajes desde el día 1 (arrancar por los que Semgrep ya
   cubre fuerte: JS/TS, Python, Java).
+- Importar un repo bajado por el "Git Exposed" de mirador: estaba en la Fase 5 vieja,
+  queda para más adelante (con la web, alcanza con apuntar a esa carpeta).
 
 ---
 
 ## Decisiones abiertas (confirmar cuando aparezcan)
 
 - ¿hackhive/runa se mueve a una carpeta fuera de OneDrive? Recomendado SÍ.
-- ¿UI tipo NiceGUI (como mirador) más adelante, o alcanza con el reporte HTML?
-  Recomendado: arrancar con HTML, UI después si hace falta (ver Fase 6).
-- App web: ¿híbrida (IA en Claude Code, sin costo) o con botón de IA por API (con
-  costo)? Recomendado: híbrida primero (ver Fase 6).
+
+Decisiones ya cerradas (antes estaban abiertas):
+- UI: **sí**, web local con NiceGUI (Fase 6), además del reporte HTML.
+- IA en la web: **botón que lanza `claude -p` con la suscripción**, sin API ni costo
+  por token (Fase 6c).

@@ -23,12 +23,19 @@ Hermana de **mirador** (`..\mirador`, clon de Burp), pero separada:
                          ▼                                     ▼
           skill de Claude Code (capa 2: IA)          reporte HTML (sin servidor)
           completa nota_ia / ajusta severidad        + export a bug-bounty-assistant
+                         ▲                                     ▲
+                         └──────── web local NiceGUI ──────────┘   (Fase 6, misma runa.db)
+                                   (botones: Run, Revisar con IA vía claude -p, Generar reporte)
 ```
 
 - **Python 3.10**, un solo entorno `.venv`. Windows.
 - **Motor: Semgrep.** NO escribir un analizador propio con regex.
 - **La IA NO es por API**: es un skill de Claude Code que lee los hallazgos de la base.
+  Se corre a mano en VS Code o desde la web con `claude -p` (suscripción del usuario).
 - **Salida:** SQLite + reporte HTML que se abre solo en el navegador.
+- **Web (Fase 6):** NiceGUI, solo `127.0.0.1`, **misma `datos/runa.db`** que la CLI. La web
+  no tiene lógica propia: llama a las mismas funciones que la CLI (por eso toda lógica nueva,
+  como el export de la Fase 5, va en una función reutilizable, no dentro de `__main__.py`).
 - **Protocolo de hallazgos** (contrato estable, ver SPEC.md): `id, archivo, linea, regla,
   severidad, categoria, fragmento, estado, nota_ia, origen_repo`.
 - Export de hallazgos confirmados: al formato que YA usa el bug-bounty-assistant
@@ -107,3 +114,13 @@ Los "secretos" ahí son **falsos**.
   Los hallazgos de repos reales pueden contener secretos ajenos.
 - **Nunca** mandar el email ni datos personales del usuario a servicios externos.
 - Semgrep se corre con `--metrics=off` (no mandar telemetría).
+- **Web solo en localhost** (`127.0.0.1`), nunca `0.0.0.0`.
+- **`claude -p` (Fases 6c/6d):** solo con la suscripción, **nunca por API** (que no se cuele
+  una `ANTHROPIC_API_KEY` del entorno). Verificar las flags en la documentación oficial antes
+  de programar, no inventarlas. Permisos mínimos con `--allowedTools`. **Prohibido
+  `--dangerously-skip-permissions`.** Si `claude` no está en el PATH, botón deshabilitado con
+  "corré la skill desde VS Code". Un trabajo a la vez, en segundo plano, con log y Cancelar.
+- **CSV de scope de HackerOne:** leer con el módulo `csv`; solo `SOURCE_CODE` elegible
+  (bounty y submission en `true`); org sola (`github.com/<owner>`) **no se clona**; clonar con
+  `git clone --depth 1` en `repos/<owner>__<repo>`; ningún repo tildado por defecto. Detalle
+  completo en SPEC.md ("Reglas del CSV de scope de HackerOne").

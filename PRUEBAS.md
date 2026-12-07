@@ -357,3 +357,9 @@ lo importante es que los 5 reales salgan confirmados y los 2 de ruido como falso
 - **ids y repos con el mismo nombre:** el id usa el nombre de la carpeta. Dos repos distintos
   con la misma carpeta (ej. dos "app") compartirían ids. Se puede pasar `--origen nombre` para
   diferenciarlos.
+- **Plan nuevo (Fases 5 y 6):** el SPEC pide un ejemplo real en `ejemplos/scopes_vercel.csv`,
+  pero esa carpeta **todavía no existe** en el repo. Hay que agregar el CSV antes de la Fase 6b.
+  Ojo: si el CSV es un export real de HackerOne, decidir si va a git (es scope público del
+  programa, pero conviene confirmarlo).
+- **"Importar de mirador (Git Exposed)"** estaba en la Fase 5 vieja y salió del plan nuevo;
+  quedó en "Fuera de alcance (por ahora)" del SPEC.
