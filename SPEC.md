@@ -212,9 +212,16 @@ público del programa, sin datos personales; los tests lo usan).
 - runa solo usa filas con `asset_type == SOURCE_CODE`.
 - Solo cuentan las filas con `eligible_for_bounty == true` **y**
   `eligible_for_submission == true`. Las demás se muestran marcadas como **"no paga"**.
-- `https://github.com/<owner>/<repo>` → repo clonable.
-- `https://github.com/<owner>` (org sola) → **NO se clona**. Se muestra aparte, con
-  su `instruction`.
+- `github.com/<owner>/<repo>` → repo clonable. El esquema es opcional (`https://`, `http://`,
+  `www.`), igual que `.git` y la `/` final (Twilio los escribe sin esquema).
+- `github.com/<owner>` (organización entera) → **NO se clona entera**. Se muestra aparte, con su
+  `instruction` y el botón **Ver repos** (o `runa org`): lista sus repos públicos con la API de
+  GitHub, sin forks ni archivados (sin token: 60 pedidos/hora; usa `GITHUB_TOKEN` si existe).
+  Los que elegís se guardan como `repo-de-org`: heredan programa, "paga" y max_severity de la org,
+  se clonan como cualquier repo, y **para el alcance vale lo que dice la org** (no son un asset
+  listado aparte).
+- `eligible_for_bounty` o `eligible_for_submission` en false → **"no paga"**: se muestra abajo en
+  la tabla, nunca tildado, y el Run pide confirmación si lo tildás.
 - Filas `URL` / `WILDCARD` / `OTHER` → se muestran como **"no es para runa"**.
 - Se guarda la columna **`instruction`** de cada repo, se muestra en la web y se le
   pasa a la IA en la revisión, para que descarte lo fuera de alcance (ej.:

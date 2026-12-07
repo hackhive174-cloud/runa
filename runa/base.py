@@ -198,6 +198,35 @@ def borrar_programa(conexion, programa, ids_hallazgos=()):
     return borrados
 
 
+def agregar_repos_de_org(conexion, programa, org, repos):
+    """Guarda en el scope de `programa` los repos elegidos al expandir la org `org`
+    (tipo repo-de-org: heredan "paga" y max_severity de la fila de la org).
+
+    Los que ya están en el scope de ese programa (listados aparte o agregados antes) se saltean.
+    Devuelve cuántos agregó.
+    """
+    from runa import scope_h1   # import acá: base no depende de scope_h1 para lo demás
+    filas = listar_scope(conexion, programa)
+    org_fila = next((f for f in filas if f["tipo"] == scope_h1.ORG and f["owner"] == org.lower()), None)
+    if org_fila is None:
+        raise ValueError(f"La org '{org}' no está en el scope de {programa}.")
+    ya = {(f["owner"], f["repo"]) for f in filas if f["tipo"] in scope_h1.CLONABLES}
+    agregados = 0
+    with conexion:
+        for repo in repos:
+            f = scope_h1.fila_de_org(org_fila, repo)
+            if (f["owner"], f["repo"]) in ya:
+                continue
+            conexion.execute(
+                "INSERT OR IGNORE INTO scope (programa, identifier, asset_type, tipo, owner, repo, paga, "
+                "instruction, max_severity) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (programa, f["identifier"], f["asset_type"], f["tipo"], f["owner"], f["repo"],
+                 1 if f["paga"] else 0, f["instruction"], f["max_severity"]))
+            ya.add((f["owner"], f["repo"]))
+            agregados += 1
+    return agregados
+
+
 def listar_programas(conexion):
     return [dict(f) for f in conexion.execute("SELECT * FROM programas ORDER BY nombre")]
 

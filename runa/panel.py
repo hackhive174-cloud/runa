@@ -41,7 +41,7 @@ def programas(repos, carpeta_assistant=None, scopes_db=None, con_assistant=True)
     """
     resultado = {}
     for programa, filas in (scopes_db or {}).items():
-        urls = [f"https://github.com/{f['owner']}/{f['repo']}" for f in filas if f["tipo"] == "repo"]
+        urls = [f"https://github.com/{f['owner']}/{f['repo']}" for f in filas if f["tipo"] in scope_h1.CLONABLES]
         suyos = [r for r in repos if exportar.repo_en_scope(r, {"in_scope_source_code": urls})[0]]
         if suyos:
             resultado[programa] = suyos
@@ -158,7 +158,8 @@ def leer_texto(ruta, maximo=200_000):
 
 ETIQUETA_TIPO = {
     scope_h1.REPO: "repo",
-    scope_h1.ORG: "org (no se clona)",
+    scope_h1.ORG: "organización (no se clona entera: «Ver repos»)",
+    scope_h1.REPO_DE_ORG: "repo de la organización (elegido)",
     scope_h1.NO_RUNA: "no es para runa",
     scope_h1.SIN_FORMATO: "código, link no reconocido",
 }
@@ -184,11 +185,12 @@ def repos_para_run(scopes_db, carpeta_repos=None):
     """Repos clonables de todos los programas, sin duplicar, con si ya están clonados."""
     from runa import corrida   # import acá: panel no necesita git para lo demás
     filas = []
-    for r in scope_h1.unir_repos(scopes_db):
+    # Los que pagan primero (los "no paga", como stytchauth/sqx, quedan abajo y sin tildar)
+    for r in sorted(scope_h1.unir_repos(scopes_db), key=lambda r: (not r["paga"], r["clave"])):
         carpeta = corrida.carpeta_repo(r["owner"], r["repo"], carpeta_repos)
         filas.append({
             "clave": r["clave"],
-            "programas": ", ".join(r["programas"]),
+            "programas": ", ".join(r["programas"]) + (f" (de la org {r['owner']})" if r["de_org"] else ""),
             "paga": "sí" if r["paga"] else "no paga",
             "clonado": "sí" if (carpeta / ".git").is_dir() else "",
             "instruction": " | ".join(f"{p}: {t}" if len(r["programas"]) > 1 else t

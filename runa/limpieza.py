@@ -115,7 +115,7 @@ def plan_programa(conexion, programa, incluir_exportados=False, carpeta_repos=No
     for r in scope_h1.unir_repos(otros):
         claves_otros[r["clave"].lower()] = r["programas"]
     for f in scopes[programa]:
-        if f["tipo"] != "repo":
+        if f["tipo"] not in scope_h1.CLONABLES:
             continue
         clave = f"{f['owner']}/{f['repo']}"
         if clave.lower() in claves_otros:

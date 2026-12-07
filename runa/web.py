@@ -15,9 +15,9 @@ interpretan como HTML ni se ejecutan.
 import os
 from pathlib import Path
 
-from nicegui import app, ui
+from nicegui import app, run as nicegui_run, ui
 
-from runa import bandejas, base, contexto, corrida, ia, limpieza, panel, reportar, scope_h1, trabajos
+from runa import bandejas, base, contexto, corrida, github_org, ia, limpieza, panel, reportar, scope_h1, trabajos
 from runa.config import PUERTO_WEB
 
 # Rutas: las fija iniciar() (None = las de siempre: datos/runa.db y ../bug-bounty-assistant).
@@ -417,11 +417,16 @@ def _pestana_scope():
 
             sueltas = panel.orgs(scopes)
             if sueltas:
-                ui.label("Orgs enteras (NO se clonan: elegí repos concretos)").classes("text-base font-medium mt-2")
+                ui.label("Organizaciones (no se clonan enteras: «Ver repos» para elegir cuáles escanear)") \
+                    .classes("text-base font-medium mt-2")
                 for o in sueltas:
                     with ui.card().classes("w-full bg-blue-50"):
-                        ui.label(f"{o['identifier']} ({o['programa']}, {'paga' if o['paga'] else 'no paga'})") \
-                            .classes("text-sm font-medium")
+                        with ui.row().classes("w-full items-center"):
+                            ui.label(f"organización {o['identifier']} ({o['programa']}, "
+                                     f"{'paga' if o['paga'] else 'no paga'})").classes("text-sm font-medium")
+                            ui.space()
+                            ui.button("Ver repos", icon="list",
+                                      on_click=lambda o=o: ver_repos_org(o)).props("flat dense").mark(f"ver-repos-org ver-repos-{o['owner']}")
                         ui.label(o["instruction"] or "(sin instruction)").classes("text-xs whitespace-pre-wrap")
 
             ui.label("3. Repos para escanear").classes("text-lg font-medium mt-4")
@@ -527,18 +532,64 @@ def _pestana_scope():
                           on_click=lambda: (dialogo.close(), None if _ocupado() else _ejecutar(plan)))                     .mark("borrar-repo-confirmar")
         dialogo.open()
 
+    async def ver_repos_org(org):
+        """Expandir una org: sus repos públicos (API de GitHub, sin forks ni archivados) para elegir."""
+        ui.notify(f"Pidiendo a GitHub los repos de {org['owner']}...")
+        try:
+            repos = await nicegui_run.io_bound(github_org.listar_repos, org["owner"])
+        except github_org.ErrorGitHub as error:
+            ui.notify(str(error), type="negative", multi_line=True, timeout=0, close_button=True)
+            return
+        with ui.dialog() as dialogo, ui.card().classes("w-[60rem] max-w-full"):
+            ui.label(f"Repos públicos de {org['owner']} ({len(repos)}, sin forks ni archivados)") \
+                .classes("text-lg font-medium")
+            ui.label(f"Los que agregues heredan el programa {org['programa']} y "
+                     f"{'paga' if org['paga'] else 'NO paga'} de la organización. Para el alcance vale lo que "
+                     "dice la org.").classes("text-xs text-gray-600")
+            columnas = [{"name": c, "label": l, "field": c, "sortable": True, "align": "left"}
+                        for c, l in (("nombre", "Repo"), ("lenguaje", "Lenguaje"), ("estrellas", "Estrellas"),
+                                     ("ultimo_push", "Último push"), ("descripcion", "Descripción"))]
+            tabla_org = ui.table(columns=columnas, rows=repos, row_key="nombre", selection="multiple",
+                                 pagination=20).classes("w-full").props("dense flat wrap-cells").mark("tabla-org")
+            with ui.row().classes("w-full justify-end items-center"):
+                ui.label().bind_text_from(tabla_org, "selected", lambda s: f"{len(s)} elegido(s)").classes("text-sm")
+                ui.button("Volver", on_click=dialogo.close).props("flat")
+
+                def agregar():
+                    if not tabla_org.selected:
+                        ui.notify("Elegí al menos un repo.", type="warning")
+                        return
+                    conexion = base.conectar(_RUTA_BASE)
+                    try:
+                        n = base.agregar_repos_de_org(conexion, org["programa"], org["owner"],
+                                                      [r["nombre"] for r in tabla_org.selected])
+                    finally:
+                        conexion.close()
+                    dialogo.close()
+                    ui.notify(f"{n} repo(s) de {org['owner']} agregados a Repos para escanear.", type="positive")
+                    dibujar_programas()
+
+                ui.button("Agregar a Repos para escanear", icon="add", on_click=agregar).mark("agregar-repos-org")
+        dialogo.open()
+
     def run(seleccion):
         if not seleccion:
             ui.notify("Tildá al menos un repo.", type="warning")
             return
         repos = [(r["owner"], r["repo"]) for r in seleccion]
-        if len(repos) > MAX_REPOS_SIN_AVISO:
-            # Muchos repos juntos = horas de Run y miles de hallazgos mezclados: se confirma
+        no_pagan = [r["clave"] for r in seleccion if r["paga"] != "sí"]
+        if len(repos) > MAX_REPOS_SIN_AVISO or no_pagan:
+            # Muchos repos juntos = horas de Run; repos que no pagan = trabajo sin bounty: se confirma
             with ui.dialog() as dialogo, ui.card():
-                ui.label(f"¿Correr {len(repos)} repos de una vez?").classes("text-lg font-medium")
-                ui.label("Puede tardar horas (repos grandes como next.js tardan 15+ min cada uno) y mezcla "
-                         f"muchos hallazgos. Recomendado: de a {MAX_REPOS_SIN_AVISO} o menos, y revisar con IA "
-                         "cada uno.").classes("text-sm")
+                ui.label(f"¿Correr {len(repos)} repos de una vez?" if len(repos) > MAX_REPOS_SIN_AVISO
+                         else "¿Correr repos que no pagan?").classes("text-lg font-medium")
+                if no_pagan:
+                    ui.label(f"No pagan (eligible_for_bounty = false): {', '.join(no_pagan)}.") \
+                        .classes("text-sm text-orange-8").mark("run-no-pagan")
+                if len(repos) > MAX_REPOS_SIN_AVISO:
+                    ui.label("Puede tardar horas (repos grandes como next.js tardan 15+ min cada uno) y mezcla "
+                             f"muchos hallazgos. Recomendado: de a {MAX_REPOS_SIN_AVISO} o menos, y revisar con IA "
+                             "cada uno.").classes("text-sm")
                 with ui.row().classes("w-full justify-end"):
                     ui.button("Volver", on_click=dialogo.close).props("flat")
                     ui.button("Correr igual", color="orange",

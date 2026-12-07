@@ -10,6 +10,8 @@
     runa aplicar <revision.json>           aplica las decisiones de la revisión IA a la base
     runa exportar --programa P [--repo R]  confirmados -> findings/<P>/ del bug-bounty-assistant
     runa web [--puerto N] [--no-abrir]     web local (NiceGUI) en 127.0.0.1, misma base
+    runa org --programa P [--org O [--agregar a,b | --todos]]
+                                           expandir una organización del scope: elegir sus repos
     runa reglas [--silenciar X | --reactivar X]
                                            estadísticas por regla (% falsos positivos) y silenciado
 """
@@ -22,7 +24,7 @@ import webbrowser
 from runa import bandejas, base, contexto, escaneo, exportar, hallazgos, reporte, scope_h1
 from runa.config import EXCLUIR_RUIDO
 
-SUBCOMANDOS = ("listar", "marcar", "reporte", "contexto", "aplicar", "exportar", "web", "borrar", "reglas")
+SUBCOMANDOS = ("listar", "marcar", "reporte", "contexto", "aplicar", "exportar", "web", "borrar", "reglas", "org")
 
 
 def _consola_utf8():
@@ -501,6 +503,60 @@ def comando_reglas(argumentos):
     return 0
 
 
+def comando_org(argumentos):
+    """runa org: las organizaciones del scope (github.com/<org>) y sus repos públicos para elegir."""
+    from runa import github_org
+    parser = argparse.ArgumentParser(
+        prog="runa org",
+        description="Expandir una organización del scope (github.com/<org>): lista sus repos públicos (API de "
+                    "GitHub, sin forks ni archivados) y agrega los que elijas a 'Repos para escanear'. Heredan "
+                    "programa y 'paga' de la org. Sin token: 60 pedidos por hora (GITHUB_TOKEN sube el límite).")
+    parser.add_argument("--programa", required=True, help="programa (CSV importado)")
+    parser.add_argument("--org", help="organización a expandir (sin --org: lista las orgs del programa)")
+    grupo = parser.add_mutually_exclusive_group()
+    grupo.add_argument("--agregar", help="repos a agregar, con coma (ej: twilio-python,twilio-node)")
+    grupo.add_argument("--todos", action="store_true", help="agregar todos los repos públicos de la org")
+    parser.add_argument("--base", help="ruta de la base SQLite (por defecto datos/runa.db)")
+    args = parser.parse_args(argumentos)
+
+    conexion = base.conectar(args.base)
+    try:
+        orgs = [f for f in base.listar_scope(conexion, args.programa) if f["tipo"] == scope_h1.ORG]
+        if not args.org:
+            if not orgs:
+                print(f"  {args.programa}: no tiene organizaciones enteras en su scope.")
+            for o in orgs:
+                print(f"  {o['owner']:<24} {'paga' if o['paga'] else 'no paga':<8} {o['identifier']}")
+            return 0
+        if args.org.lower() not in {o["owner"] for o in orgs}:
+            print(f"ERROR: la org '{args.org}' no está en el scope de {args.programa}. Mirá: runa org "
+                  f"--programa {args.programa}", file=sys.stderr)
+            return 1
+        try:
+            repos = github_org.listar_repos(args.org)
+        except github_org.ErrorGitHub as error:
+            print(f"ERROR: {error}", file=sys.stderr)
+            return 1
+        if args.agregar or args.todos:
+            nombres = [r["nombre"] for r in repos] if args.todos else _lista_de(args.agregar)
+            desconocidos = sorted(set(n.lower() for n in nombres) - {r["nombre"].lower() for r in repos})
+            if desconocidos:
+                print(f"ERROR: no son repos públicos de {args.org}: {', '.join(desconocidos)}", file=sys.stderr)
+                return 1
+            n = base.agregar_repos_de_org(conexion, args.programa, args.org, nombres)
+            print(f"Agregados {n} repo(s) de {args.org} a 'Repos para escanear' (los ya listados se saltean).")
+            return 0
+    finally:
+        conexion.close()
+    print(f"  {'repo':<36} {'lenguaje':<12} {'estrellas':>9}  último push")
+    print(f"  {'-' * 36} {'-' * 12} {'-' * 9}  {'-' * 11}")
+    for r in repos:
+        print(f"  {r['nombre']:<36} {r['lenguaje']:<12} {r['estrellas']:>9}  {r['ultimo_push']}")
+    print(f"\n  {len(repos)} repo(s) públicos (sin forks ni archivados). Para agregar: "
+          f"runa org --programa {args.programa} --org {args.org} --agregar <repo>,<repo>")
+    return 0
+
+
 def main(argumentos=None):
     _consola_utf8()
     argumentos = list(sys.argv[1:] if argumentos is None else argumentos)
@@ -511,7 +567,7 @@ def main(argumentos=None):
                    "reporte": comando_reporte, "contexto": comando_contexto,
                    "aplicar": comando_aplicar, "exportar": comando_exportar,
                    "web": comando_web, "borrar": comando_borrar,
-                   "reglas": comando_reglas}[argumentos[0]]
+                   "reglas": comando_reglas, "org": comando_org}[argumentos[0]]
         return comando(argumentos[1:])
     return comando_escanear(argumentos)
 

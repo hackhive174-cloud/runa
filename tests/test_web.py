@@ -137,7 +137,7 @@ class TestWeb(ConAssistantTemporal, unittest.IsolatedAsyncioTestCase):
             campo.value = "vercel-bbp"                          # editable
             user.find(marker="guardar-scope").click()
             await user.should_see("1 programa(s) guardado(s) en runa.db")
-            await user.should_see("Orgs enteras (NO se clonan: elegí repos concretos)")
+            await user.should_see("Organizaciones (no se clonan enteras: «Ver repos» para elegir cuáles escanear)")
 
             # Repos: los 18 del CSV, sin duplicar y NINGUNO tildado
             tabla = user.find(marker="tabla-repos").elements.pop()
@@ -181,6 +181,44 @@ class TestWeb(ConAssistantTemporal, unittest.IsolatedAsyncioTestCase):
             self.assertEqual([p["nombre"] for p in base.listar_programas(conexion)], ["vercel-bbp"])
         finally:
             conexion.close()
+
+    async def test_twilio_orgs_y_no_paga(self):
+        from runa import corrida, github_org, scope_h1
+        from tests.test_github_org import CSV_TWILIO
+        base.guardar_programa(self.conexion, "twilio", scope_h1.leer_archivo(CSV_TWILIO))
+        repos_api = [{"nombre": "twilio-python", "lenguaje": "Python", "estrellas": 1900,
+                      "ultimo_push": "2026-12-06", "descripcion": "SDK"},
+                     {"nombre": "twilio-node", "lenguaje": "TypeScript", "estrellas": 1400,
+                      "ultimo_push": "2026-12-05", "descripcion": "SDK"}]
+        with mock.patch.object(github_org, "listar_repos", lambda org: repos_api):
+            async with user_simulation(self.web.raiz) as user:
+                await user.open("/")
+                await user.should_see("organización github.com/twilio-labs (twilio, paga)")
+                tabla = user.find(marker="tabla-repos").elements.pop()
+                self.assertEqual(len(tabla.rows), 18)                    # 17 de stytchauth que pagan + sqx
+                self.assertEqual((tabla.rows[-1]["clave"], tabla.rows[-1]["paga"]), ("stytchauth/sqx", "no paga"))
+                self.assertEqual(tabla.selected, [])
+
+                # Ver repos de la org twilio -> elegir uno -> aparece en Repos para escanear
+                self.assertEqual(len(user.find(marker="ver-repos-org").elements), 4)
+                user.find(marker="ver-repos-twilio").click()
+                await user.should_see("Repos públicos de twilio (2, sin forks ni archivados)")
+                tabla_org = user.find(marker="tabla-org").elements.pop()
+                tabla_org.selected = [r for r in tabla_org.rows if r["nombre"] == "twilio-python"]
+                user.find(marker="agregar-repos-org").click()
+                await user.should_see("1 repo(s) de twilio agregados a Repos para escanear.")
+                tabla = user.find(marker="tabla-repos").elements.pop()
+                fila = next(r for r in tabla.rows if r["clave"] == "twilio/twilio-python")
+                self.assertEqual((fila["programas"], fila["paga"]), ("twilio (de la org twilio)", "sí"))
+
+                # Run con sqx tildado: pide confirmación (no paga) y no lanza nada todavía
+                llamadas = []
+                tabla.selected = [r for r in tabla.rows if r["clave"] == "stytchauth/sqx"]
+                with mock.patch.object(corrida, "correr", lambda *a, **k: llamadas.append(a)):
+                    user.find(marker="run").click()
+                    await user.should_see("¿Correr repos que no pagan?")
+                    await user.should_see("No pagan (eligible_for_bounty = false): stytchauth/sqx.")
+                self.assertEqual(llamadas, [])
 
     async def test_cerrar_programa_y_borrar_repo(self):
         from runa import corrida, reporte, scope_h1

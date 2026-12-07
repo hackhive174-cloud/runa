@@ -86,6 +86,10 @@ $env:PYTHONUTF8=1
 # Bandejas (ruido de Semgrep): estadísticas por regla, % falsos positivos y silenciado
 # (5+ revisados y 90%+ FP -> sus "nuevo" van solos a la bandeja secundaria; umbrales en config.py)
 .\runa.bat reglas [--silenciar <check_id> | --reactivar <check_id>]
+
+# Organizaciones enteras del scope (github.com/<org>): listar sus repos públicos (API de GitHub, sin forks
+# ni archivados; GITHUB_TOKEN opcional) y agregar los elegidos a "Repos para escanear". En la web: "Ver repos"
+.\runa.bat org --programa <P> [--org <org> [--agregar a,b | --todos]]
 # contexto / reporte usan la bandeja principal; listar muestra todas. Cambiar con --bandeja principal|secundaria|todas
 
 # Export (Fase 5): confirmados -> ..\bug-bounty-assistant\findings\<P>\runa-<id>\ (finding.json + codigo.txt)
@@ -112,11 +116,13 @@ mata el proceso; `GESTOR` único) · `corrida.py` (botón Run: clonar/actualizar
 `claude auth status` = claude.ai; flags verificadas en la doc oficial, ver PRUEBAS.md 6c) ·
 `reportar.py` (botón "Generar reporte": `exportar()` + `claude -p "/report-builder ..."` con cwd = assistant,
 solo puede escribir `Edit(./findings/<P>/runa-*/report.md)`, sin Bash ni red; no pisa report.md salvo "rehacer") ·
+`github_org.py` (API pública de GitHub: repos de una org, solo lectura, User-Agent genérico) ·
 `bandejas.py` (principal / secundaria según la metadata de la regla + historial por regla + silenciado;
 la bandeja se calcula al leer, no se guarda) · `limpieza.py` (Cerrar programa / Borrar repo: plan → resumen → borrar; solo adentro de repos/, reportes/,
 datos/ y findings/<P>/runa-*; si falla el disco la base no se toca; la base va en una transacción) ·
 `__main__.py` (CLI). `runa contexto` muestra el "Alcance según el scope" (instruction del CSV). Tablas de `runa.db`: `hallazgos`, `programas`, `scope`, `reglas_silenciadas`.
-Ejemplo real de CSV: `ejemplos/scopes_vercel.csv` (lo usan los tests).
+Ejemplos reales de CSV: `ejemplos/scopes_vercel.csv` y `ejemplos/scopes_twilio.csv` (sin esquema,
+orgs enteras y un repo que no paga). Los usan los tests.
 Skill de la capa IA: `.claude/skills/revisar-hallazgos/SKILL.md`. La IA escribe en la base
 **solo vía `runa aplicar` / `runa marcar`** (validan id, estado y severidad), nunca SQL a mano.
 Severidad ajustada (`severidad_ajustada = 1`) y `estado` / `nota_ia` no se pisan al re-escanear.

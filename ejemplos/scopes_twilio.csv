@@ -1,0 +1,128 @@
+identifier,asset_type,instruction,eligible_for_bounty,eligible_for_submission,availability_requirement,confidentiality_requirement,integrity_requirement,max_severity,system_tags,created_at,updated_at
+api.twilio.com,API,"Twilio Primary Targets
+
+Many of our Twilio APIs are available in our Postman collection. Please confirm that your target is within scope before testing. Do not publicly store any sensitive information.",true,true,,,,critical,,2025-10-20 18:08:31 UTC,2025-10-23 14:54:47 UTC
+*.sip.*.twilio.com,WILDCARD,"Twilio Primary Targets
+
+Many of our Twilio APIs are available in our Postman collection. Please confirm that your target is within scope before testing. Do not publicly store any sensitive information.",true,true,,,,critical,,2025-10-20 18:09:49 UTC,2025-10-23 14:55:16 UTC
+static*.twilio.com,WILDCARD,Twilio CDNs,true,true,,,,critical,,2025-10-20 18:17:39 UTC,2025-10-20 18:17:39 UTC
+sendgrid.com,URL,"",true,true,,,,critical,,2025-10-20 18:19:32 UTC,2025-10-20 18:19:32 UTC
+app.sendgrid.com,URL,"",true,true,,,,critical,,2025-10-20 18:19:56 UTC,2025-10-20 18:19:56 UTC
+signup.sendgrid.com,URL,"",true,true,,,,critical,,2025-10-20 18:20:15 UTC,2025-10-20 18:20:15 UTC
+mc.sendgrid.com,URL,"",true,true,,,,critical,,2025-10-20 18:20:52 UTC,2025-10-20 18:20:52 UTC
+app.segment.com,URL,"###Access & Testing (Segment)
+Limit your use of scanner tests based on our technology stack. Our application is primarily powered by Node.js, React, and GraphQL.
+To test Segment you'll need to create a variety of data sources/destinations. We would recommend using those that have a bug bounty program such as Intercom, Twilio, Facebook, or Google. Services like Heroku can be valuable for creating resources such as Postgres instances to test our warehouse's products.
+
+###Libraries (Segment)
+Segment provides libraries written in various languages to our customers https://segment.com/docs/connections/sources/. We invite you to review the source code of our Website, Mobile, and Server Libraries, all of which are hosted on Github. Qualifying submissions must have a demonstrable impact and realistic attack vector. Submissions that include a proposed fix will be easier for us to evaluate and reward.",true,true,,,,critical,,2025-10-20 18:44:27 UTC,2025-10-20 18:54:56 UTC
+api.segment.io,API,"### Access & Testing (Segment)
+Limit your use of scanner tests based on our technology stack. Our application is primarily powered by Node.js, React, and GraphQL.
+To test Segment you'll need to create a variety of data sources/destinations. We would recommend using those that have a bug bounty program such as Intercom, Twilio, Facebook, or Google. Services like Heroku can be valuable for creating resources such as Postgres instances to test our warehouse's products.
+
+### Libraries (Segment)
+Segment provides libraries written in various languages to our customers https://segment.com/docs/connections/sources/. We invite you to review the source code of our Website, Mobile, and Server Libraries, all of which are hosted on Github. Qualifying submissions must have a demonstrable impact and realistic attack vector. Submissions that include a proposed fix will be easier for us to evaluate and reward.",true,true,,,,critical,,2025-10-20 18:45:45 UTC,2025-10-20 18:55:29 UTC
+Any host/web property verified to be owned by Twilio et al.,OTHER,Any host/web property verified to be owned by Twilio (domains/IP space/etc.) but not listed in the previous target groups and not listed as Out of Scope.,true,true,,,,critical,,2025-10-20 18:51:00 UTC,2025-10-20 18:51:00 UTC
+signal.twilio.com,URL,,false,false,,,,critical,,2025-10-20 21:33:15 UTC,2025-10-20 21:33:15 UTC
+status.twilio.com,URL,,false,false,,,,critical,,2025-10-20 21:33:31 UTC,2025-10-20 21:33:31 UTC
+store.twilio.com,URL,,false,false,,,,critical,,2025-10-20 21:33:40 UTC,2025-10-20 21:33:40 UTC
+support.twilio.com,URL,,false,false,,,,critical,,2025-10-20 21:33:52 UTC,2025-10-20 21:33:52 UTC
+surveys.twilio.com,URL,,false,false,,,,critical,,2025-10-20 21:34:02 UTC,2025-10-20 21:34:02 UTC
+talks.twilio.com,URL,,false,false,,,,critical,,2025-10-20 21:34:12 UTC,2025-10-20 21:34:12 UTC
+status.segment.com,URL,,false,false,,,,critical,,2025-10-20 21:35:36 UTC,2025-10-20 21:35:36 UTC
+webinars.segment.com,URL,,false,false,,,,critical,,2025-10-20 21:35:36 UTC,2025-10-20 21:35:36 UTC
+status.sendgrid.com,URL,,false,false,,,,critical,,2025-10-20 21:35:36 UTC,2025-10-20 21:35:36 UTC
+support.sendgrid.com,URL,,false,false,,,,critical,,2025-10-20 21:35:36 UTC,2025-10-20 21:35:36 UTC
+transform.twilio.com,URL,,false,false,,,,critical,,2025-10-20 21:35:36 UTC,2025-10-20 21:35:36 UTC
+webinars.twilio.com,URL,,false,false,,,,critical,,2025-10-20 21:35:36 UTC,2025-10-20 21:35:36 UTC
+lab.authy.com,URL,,false,false,,,,critical,,2025-10-20 21:35:36 UTC,2025-10-20 21:35:36 UTC
+twil.io,URL,,false,false,,,,critical,,2025-10-20 21:35:36 UTC,2025-10-20 21:35:36 UTC
+twiliotraining.com,URL,,false,false,,,,critical,,2025-10-20 21:35:36 UTC,2025-10-20 21:35:36 UTC
+zipwhip.com,URL,,false,false,,,,critical,,2025-10-20 21:35:36 UTC,2025-10-20 21:35:36 UTC
+jobs.twilio.com,URL,,false,false,,,,none,,2026-03-27 20:12:57 UTC,2026-03-27 20:12:57 UTC
+api.stytch.com,API,,true,true,,,,critical,,2026-10-13 16:40:26 UTC,2026-10-13 16:40:26 UTC
+blog.twilio.com,URL,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+console.twilio.com,URL,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+help.twilio.com,URL,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+tsock.us1.twilio.com,URL,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+twilio.com,URL,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+https://stytch.com/blog,URL,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+https://stytch.com/dashboard,URL,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+accounts.twilio.com,API,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+api.authy.com,API,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+api.segmentapis.com,API,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+api.sendgrid.com,API,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+assistants.twilio.com,API,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+bulkexports.twilio.com,API,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+client.dev,URL,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+com.authy,APPLE_STORE_APP_ID,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+com.authy.authy,GOOGLE_PLAY_APP_ID,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+connectedapps.dev,URL,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+content.twilio.com,API,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+conversations.twilio.com,API,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+events.twilio.com,API,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+flex-api.twilio.com,API,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+frontline-api.twilio.com,API,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+github.com/segmentio,SOURCE_CODE,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+github.com/sendgrid,SOURCE_CODE,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+github.com/stytchauth/is-agent,SOURCE_CODE,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+github.com/stytchauth/stytch-android,SOURCE_CODE,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+github.com/stytchauth/stytch-browser,SOURCE_CODE,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+github.com/stytchauth/stytch-dotnet,SOURCE_CODE,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+github.com/stytchauth/stytch-go,SOURCE_CODE,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+github.com/stytchauth/stytch-ios,SOURCE_CODE,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+github.com/stytchauth/stytch-ios-dfp,SOURCE_CODE,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+github.com/stytchauth/stytch-java,SOURCE_CODE,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+github.com/stytchauth/stytch-management-go,SOURCE_CODE,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+github.com/stytchauth/stytch-management-python,SOURCE_CODE,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+github.com/stytchauth/stytch-mobile,SOURCE_CODE,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+github.com/stytchauth/stytch-node,SOURCE_CODE,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+github.com/stytchauth/stytch-php,SOURCE_CODE,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+github.com/stytchauth/stytch-python,SOURCE_CODE,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+github.com/stytchauth/stytch-ruby,SOURCE_CODE,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+github.com/stytchauth/stytch-rust,SOURCE_CODE,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+github.com/stytchauth/terraform-provider-stytch,SOURCE_CODE,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+github.com/twilio,SOURCE_CODE,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+github.com/twilio-labs,SOURCE_CODE,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+iam.twilio.com,API,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+insights.twilio.com,API,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+intelligence.twilio.com,API,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+isagent.dev,URL,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+knowledge.twilio.com,API,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+lookups.twilio.com,API,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+management.stytch.com,API,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+marketplace.twilio.com,API,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+memory.twilio.com,API,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+messaging.twilio.com,API,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+monitor.twilio.com,API,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+notify.twilio.com,API,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+numbers.twilio.com,API,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+oauth.twilio.com,API,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+platform.segmentapis.com,API,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+preview.twilio.com,API,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+pricing.twilio.com,API,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+profile.segment.com,API,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+proxy.twilio.com,API,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+routes.twilio.com,API,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+smtp.sendgrid.net,URL,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+serverless.twilio.com,API,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+studio.twilio.com,API,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+sync.twilio.com,API,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+taskrouter.twilio.com,API,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+telemetry.stytch.com,API,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+test.stytch.com,API,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+trunking.twilio.com,API,,true,true,,,,critical,,2026-10-13 17:12:07 UTC,2026-10-13 17:12:07 UTC
+apjevents.twilio.com,URL,,false,false,,,,none,,2026-10-13 17:14:19 UTC,2026-10-13 17:14:19 UTC
+portal.partnerships.twilio.com,URL,,false,false,,,,none,,2026-10-13 17:14:19 UTC,2026-10-13 17:14:19 UTC
+partners.segment.com,URL,,false,false,,,,none,,2026-10-13 17:14:19 UTC,2026-10-13 17:14:19 UTC
+click.sendgrid.com,URL,,false,false,,,,none,,2026-10-13 17:14:19 UTC,2026-10-13 17:14:19 UTC
+js.stytch.com,URL,,false,false,,,,none,,2026-10-13 17:14:19 UTC,2026-10-13 17:14:19 UTC
+status.stytch.com,URL,,false,false,,,,none,,2026-10-13 17:14:19 UTC,2026-10-13 17:14:19 UTC
+web.stytch.com,URL,,false,false,,,,none,,2026-10-13 17:14:19 UTC,2026-10-13 17:14:19 UTC
+cdpweek.com,URL,,false,false,,,,none,,2026-10-13 17:14:19 UTC,2026-10-13 17:14:19 UTC
+All Twilio acquisitions unless explicitly listed as in-scope,OTHER,,false,false,,,,none,,2026-10-13 17:14:19 UTC,2026-10-13 17:14:19 UTC
+chatagotchi.app,URL,,false,false,,,,none,,2026-10-13 17:14:19 UTC,2026-10-13 17:14:19 UTC
+github.com/stytchauth/sqx,SOURCE_CODE,,false,false,,,,none,,2026-10-13 17:14:19 UTC,2026-10-13 17:14:19 UTC
+1console.twilio.com,URL,,true,true,,,,critical,,2026-10-13 21:36:40 UTC,2026-10-13 21:36:40 UTC
+*.ramp.twilio.com,WILDCARD,,false,false,,,,critical,,2026-11-18 18:22:25 UTC,2026-11-18 18:22:25 UTC
+verify.twilio.com,API,,true,true,,,,critical,,2026-11-20 18:31:00 UTC,2026-11-20 18:31:00 UTC

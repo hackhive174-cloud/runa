@@ -898,10 +898,54 @@ Se escanea el mismo objetivo con 6 nombres distintos. Así la regla del `cli.js`
 - Web: aparece en los filtros y en "Marcar" (sale de la misma lista `base.ESTADOS`).
 
 - [ ] Tests: `OK (skipped=1)`, 189 tests (5 nuevos en `test_no_paga.py`).
-- [ ] `.una.bat marcar <id> --estado no-paga --nota "NO-PAGA. FUERA DE ALCANCE: ..."` → `runa listar --estado no-paga` lo muestra.
-- [ ] `.una.bat exportar --programa <P>` no lo exporta (solo confirmados).
+- [ ] `.
+una.bat marcar <id> --estado no-paga --nota "NO-PAGA. FUERA DE ALCANCE: ..."` → `runa listar --estado no-paga` lo muestra.
+- [ ] `.
+una.bat exportar --programa <P>` no lo exporta (solo confirmados).
 - [ ] Re-revisar con IA un hallazgo real de una carpeta fuera de scope (ej. ejemplos/docs de
       better-auth) → queda `no-paga`, no `falso-positivo`.
+
+---
+
+## Extra — Scope de Twilio: links sin esquema, organizaciones y "no paga"
+
+Bug: al cargar el CSV de Twilio no aparecía ningún repo. Sus 22 filas SOURCE_CODE vienen como
+`github.com/stytchauth/stytch-go`, sin `https://`, y el parser exigía el esquema.
+
+**Qué cambió:**
+- **Links:** se aceptan con o sin `https://`, `http://` o `www.`, con o sin `.git` y `/` final.
+- **Organizaciones** (`github.com/twilio`): aparecen como "organización" con el botón **Ver repos**,
+  que lista sus repos públicos con la API de GitHub (sin forks ni archivados).
+  - La lista muestra nombre, lenguaje, estrellas y último push, con lo más activo primero.
+  - Los que elegís pasan a "Repos para escanear" con "(de la org X)". Heredan programa y "paga"
+    de la org, y para el alcance la IA ve las reglas de la org.
+  - Sin token: 60 pedidos por hora (una org grande son 3-5). Con `GITHUB_TOKEN` en el entorno se
+    usa ese, y nunca se muestra.
+- **No paga** (`eligible_for_bounty=false`, ej. `stytchauth/sqx`): dice "no paga", queda al final
+  de la tabla y nunca viene tildado. Si lo tildás, el Run pide confirmación ("¿Correr repos que no
+  pagan?").
+
+### 1. Tests automáticos
+- [ ] `OK (skipped=1)`, 200 tests (10 en `test_github_org.py` con la API simulada + 1 en `test_web.py`).
+
+### 2. Web con el CSV real
+Reiniciá `runa web` → Scope + Run → subí `scopes_for_twilio_at_...csv` → Guardar.
+- [ ] "Repos para escanear": **18 repos**. Son los 17 de stytchauth que pagan, y abajo de todo
+      `stytchauth/sqx` con **no paga**. Ninguno tildado.
+- [ ] "Organizaciones": **4 tarjetas** (segmentio, sendgrid, twilio, twilio-labs), cada una con
+      "Ver repos".
+- [ ] Ver repos en twilio-labs → tabla con lenguaje, estrellas y último push (verificado el
+      2026-12-07: 80 repos).
+- [ ] Elegí 1-2 → **Agregar a Repos para escanear** → aparecen como "twilio (de la org twilio-labs)".
+- [ ] Tildá `stytchauth/sqx` → Run → "¿Correr repos que no pagan?" → Volver.
+
+### 3. Consola
+```powershell
+.\runa.bat org --programa twilio                                   # las 4 organizaciones
+.\runa.bat org --programa twilio --org twilio-labs                 # sus repos públicos
+.\runa.bat org --programa twilio --org twilio-labs --agregar paste,function-templates
+```
+- [ ] Un repo que no es de la org → error, no agrega nada.
 
 ---
 
@@ -1031,3 +1075,9 @@ Se escanea el mismo objetivo con 6 nombres distintos. Así la regla del `cli.js`
   circlefin__malachite, `.github/dependabot.yml`). La IA lo descartó por alcance **sin** evaluar si
   era real, así que no lo pasé a no-paga solo. Si querés, re-revisalo (`runa marcar b270 --estado
   nuevo` + la skill) o marcalo a mano.
+- **Twilio: ¿21 o 22 assets SOURCE_CODE?** El CSV trae 22 filas: 18 repos de stytchauth (17 pagan +
+  `sqx`) y 4 orgs. Si en HackerOne ves 21, puede que alguna fila no cuente igual ahí.
+- **Repos de org y re-importar:** volver a subir el CSV del programa reemplaza su scope entero, y
+  con él los repos elegidos de las orgs. Hay que volver a elegirlos.
+- **sqx "no paga":** además de no tener bounty, `eligible_for_submission` es false. El programa no
+  quiere reportes de ahí. Se deja escanear (con confirmación) por si te sirve para estudiar el código.

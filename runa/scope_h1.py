@@ -8,7 +8,10 @@ Reglas (SPEC.md, "Reglas del CSV de scope de HackerOne"):
 - Se lee con el módulo csv: hay campos entre comillas con saltos de línea.
 - runa solo usa asset_type == SOURCE_CODE.
 - Paga solo si eligible_for_bounty == true Y eligible_for_submission == true.
-- https://github.com/<owner>/<repo> -> repo clonable.  https://github.com/<owner> -> org (NO se clona).
+- github.com/<owner>/<repo> -> repo clonable.  github.com/<owner> -> org (NO se clona entera).
+  Con o sin https:// o www., con o sin ".git" y "/" final (Twilio lo escribe sin esquema).
+- Una org se puede "expandir" (runa/github_org.py): los repos que elegís se guardan como
+  REPO_DE_ORG, heredan programa y "paga" de la org, y para el alcance vale lo que dice la org.
 - URL / WILDCARD / OTHER (y cualquier otro tipo) -> "no es para runa".
 """
 
@@ -23,12 +26,17 @@ ORG = "org"              # SOURCE_CODE con la org sola: se muestra aparte, no se
 NO_RUNA = "no-runa"      # URL, WILDCARD, OTHER...: no es código fuente
 SIN_FORMATO = "sin-formato"  # SOURCE_CODE que no es un link de GitHub reconocible
 ORG_EXTRA = "org-extra"  # (instrucciones_de) la org, para un repo que además está listado aparte
+REPO_DE_ORG = "repo-de-org"  # repo elegido al expandir una org: se clona, pero NO es un asset listado
+
+# Tipos que se pueden clonar y escanear (tabla "Repos para escanear")
+CLONABLES = (REPO, REPO_DE_ORG)
 
 # owner y repo de GitHub: letras, números, '.', '_' y '-'. Nada de '/', '\' ni '..'
 # (el nombre termina siendo una carpeta: repos/<owner>__<repo>).
 _NOMBRE_GH = r"[A-Za-z0-9_.-]+"
-_URL_REPO = re.compile(rf"^https?://(?:www\.)?github\.com/({_NOMBRE_GH})/({_NOMBRE_GH}?)(?:\.git)?/?$", re.I)
-_URL_ORG = re.compile(rf"^https?://(?:www\.)?github\.com/({_NOMBRE_GH})/?$", re.I)
+_PREFIJO_GH = r"^(?:https?://)?(?:www\.)?github\.com/"        # el esquema es opcional
+_URL_REPO = re.compile(rf"{_PREFIJO_GH}({_NOMBRE_GH})/({_NOMBRE_GH}?)(?:\.git)?/?$", re.I)
+_URL_ORG = re.compile(rf"{_PREFIJO_GH}({_NOMBRE_GH})/?$", re.I)
 
 
 class ErrorCSV(Exception):
@@ -107,21 +115,23 @@ def clave_repo(fila):
 def unir_repos(scopes):
     """Varios CSV (programa -> filas) -> repos clonables SIN duplicar.
 
-    Devuelve una lista ordenada de {clave, owner, repo, url, paga, programas, instrucciones}.
+    Devuelve una lista ordenada de {clave, owner, repo, url, paga, programas, instrucciones, de_org}.
     Si un repo aparece en dos programas, queda uno solo con los dos programas; paga si
     paga en alguno. `instrucciones` = {programa: instruction} (solo las que no están vacías).
+    `de_org` = True si solo entró expandiendo una org (no está listado como asset propio).
     """
     repos = {}
     for programa, filas in scopes.items():
         for f in filas:
-            if f["tipo"] != REPO:
+            if f["tipo"] not in CLONABLES:
                 continue
             r = repos.setdefault(clave_repo(f), {
                 "clave": clave_repo(f), "owner": f["owner"], "repo": f["repo"],
                 "url": f"https://github.com/{f['owner']}/{f['repo']}",
-                "paga": False, "programas": [], "instrucciones": {},
+                "paga": False, "programas": [], "instrucciones": {}, "de_org": True,
             })
             r["paga"] = r["paga"] or f["paga"]
+            r["de_org"] = r["de_org"] and f["tipo"] == REPO_DE_ORG
             if programa not in r["programas"]:
                 r["programas"].append(programa)
             if f["instruction"]:
@@ -134,9 +144,20 @@ def resumen(filas):
     cuenta = {}
     for f in filas:
         cuenta[f["tipo"]] = cuenta.get(f["tipo"], 0) + 1
-        if f["tipo"] in (REPO, ORG) and not f["paga"]:
+        if f["tipo"] in (REPO, ORG, REPO_DE_ORG) and not f["paga"]:
             cuenta["no paga"] = cuenta.get("no paga", 0) + 1
     return cuenta
+
+
+def fila_de_org(org_fila, repo):
+    """Fila de scope para un repo elegido al expandir una org: hereda paga y max_severity.
+    La instruction queda vacía: para el alcance vale la de la org (instrucciones_de -> ORG)."""
+    if not re.fullmatch(_NOMBRE_GH, repo or "") or not _nombre_valido(repo):
+        raise ValueError(f"Nombre de repo no válido: {repo!r}")
+    owner = org_fila["owner"]
+    return {"identifier": f"https://github.com/{owner}/{repo.lower()}", "asset_type": "SOURCE_CODE",
+            "tipo": REPO_DE_ORG, "owner": owner, "repo": repo.lower(), "paga": org_fila["paga"],
+            "instruction": "", "max_severity": org_fila.get("max_severity", "")}
 
 
 def instrucciones_de(nombre_repo, scopes):

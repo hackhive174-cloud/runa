@@ -100,7 +100,7 @@ def scope_desde_csv(programa, filas):
     scope.json del assistant. Solo entran los repos que PAGAN (bounty y submission en true):
     ante la duda, no se exporta."""
     urls = [f"https://github.com/{f['owner']}/{f['repo']}" for f in filas
-            if f["tipo"] == scope_h1.REPO and f["paga"]]
+            if f["tipo"] in scope_h1.CLONABLES and f["paga"]]
     return {"programa": programa, "in_scope_source_code": urls, "out_of_scope": [],
             "origen": "CSV de HackerOne importado en runa"}
 
