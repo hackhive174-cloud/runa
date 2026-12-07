@@ -538,6 +538,65 @@ Escaneá algo con hallazgos nuevos (ej. Run de `vercel/ms` en la 6b, o `.\runa.b
 
 ---
 
+## Fase 6d — Botón "Generar reporte" (export + report-builder con claude -p)
+
+En **Mis reportes** hay una caja "Generar reporte para HackerOne". Elegís un **Programa**: los que
+tienen `scope\<P>.scope.json` en el bug-bounty-assistant, porque sin scope el assistant no hace
+nada. Opcionalmente tildás "rehacer los que ya tienen report.md". Al apretar **Generar reporte**, un
+solo trabajo en segundo plano:
+1. **Exporta** con la misma función de la Fase 5 (`runa exportar`): los confirmados en scope pasan a
+   `findings\<P>una-<id>\` (finding.json + codigo.txt). El log dice cuántos y cuáles se saltearon y por qué.
+2. **Redacta**: corre la skill `report-builder` del assistant, que escribe un `report.md` por hallazgo
+   (título, CVSS/CWE, resumen, pasos, PoC, impacto, remediación). Aparece solo en la lista de abajo
+   con la etiqueta verde "report.md listo"; click → pestaña report.md.
+
+Cómo se lanza (mismas flags verificadas que la 6c):
+```
+claude.exe -p "/report-builder programa P. Armá report.md SOLO para estas carpetas: ... MODO NO INTERACTIVO ..."
+  --permission-mode dontAsk --output-format stream-json --verbose --max-turns 60
+  --no-session-persistence --disallowedTools Bash WebFetch WebSearch
+  --allowedTools "Edit(./findings/P/runa-*/report.md)"
+```
+con la carpeta de trabajo = `..ug-bounty-assistant` (así encuentra su skill y su CLAUDE.md).
+Suscripción igual que la 6c: sin variables de API, `auth status` = claude.ai, y se corta si `init` trae clave API.
+Nunca `--dangerously-skip-permissions`. Sin `claude` en el PATH, el botón queda gris con "corré la skill desde VS Code".
+Los `report.md` que ya existen **no se pisan** (pueden tener cambios tuyos), salvo que tildes "rehacer".
+
+Prueba real hecha (tu suscripción, modelo haiku, en una copia temporal del assistant con un finding
+falso): `/report-builder` aparece en los comandos y `apiKeySource: none`. Escribió
+`runa-abc123eport.md` y lo marcó INCOMPLETO por falta de PoC dinámica. Write en `findings\prueba\otro.md`
+y en `runa-abc123\extra.md` fueron **negados**. Tu `findings\` real no se tocó.
+
+### 1. Tests automáticos
+```powershell
+.\.venv\Scripts\python.exe -X utf8 -m unittest discover -s tests -t . -v
+```
+- [ ] `OK (skipped=1)`, 138 tests. Son nuevos `test_reportar.py` y 2 en `test_web.py`:
+      - el comando con permisos mínimos y sin skip;
+      - un nombre de programa inválido no llega a la regla;
+      - `report.md` existente respetado o rehecho;
+      - un "claude" falso que exporta y redacta;
+      - sin confirmados, sin scope o sin claude, no lanza nada;
+      - el botón deshabilitado, y el reporte que aparece solo en Mis reportes.
+
+### 2. Reporte real (usa tu suscripción)
+Necesitás un hallazgo **confirmado** de un repo que esté en `in_scope_source_code` del
+`scope\<P>.scope.json` del assistant (ej.: confirmados de `ms` y un scope de vercel en el assistant).
+```powershell
+.una.bat web
+```
+- [ ] Mis reportes → Programa → **Generar reporte** → en el log aparecen, en orden:
+      - `Exportados a findings/P: N`;
+      - `Autenticación: claude.ai (suscripción) ✓`;
+      - `→ Read: ...codigo.txt`;
+      - `→ Write: ...report.md`;
+      - `report.md escritos: N de N`.
+- [ ] El hallazgo pasa a "report.md listo" sin recargar; al abrirlo se ve el borrador.
+- [ ] Apretar de nuevo sin "rehacer" → "Todos ya tienen report.md" (no gasta IA).
+- [ ] Revisar el borrador antes de mandarlo: **runa ni el assistant envían nada a HackerOne**.
+
+---
+
 ## Dudas / pendientes anotados
 
 - **OneDrive:** el SPEC recomienda que runa viva fuera de OneDrive. Hoy está en
@@ -639,3 +698,10 @@ Escaneá algo con hallazgos nuevos (ej. Run de `vercel/ms` en la 6b, o `.\runa.b
 - **Revisiones grandes:** `--max-turns 80`. Si un repo tiene muchos "nuevo", conviene filtrar por
   severidad (crítica,alta primero) antes de apretar el botón; si se queda sin vueltas, el log dice
   `error_max_turns` y lo que ya aplicó queda.
+- **Programas de la 6d = scope del assistant, no los CSV de runa.db:** el export (Fase 5) exige
+  `scope\<P>.scope.json` del assistant (su regla dura). Un programa importado por CSV en la 6b que
+  no tenga ese archivo no aparece en "Generar reporte". ¿Conviene que runa genere ese scope.json
+  desde el CSV? Hoy no lo hace (sería escribir en el assistant).
+- **INCOMPLETO casi siempre:** el report-builder exige evidencia reproducible y la de runa es código.
+  Lo esperable es un borrador bien armado marcado INCOMPLETO hasta que agregues la PoC (request.txt /
+  response.txt) en la carpeta del hallazgo y lo rehagas.

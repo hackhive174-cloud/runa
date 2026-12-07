@@ -17,7 +17,7 @@ from pathlib import Path
 
 from nicegui import app, ui
 
-from runa import base, contexto, corrida, ia, panel, scope_h1, trabajos
+from runa import base, contexto, corrida, ia, panel, reportar, scope_h1, trabajos
 from runa.config import PUERTO_WEB
 
 # Rutas: las fija iniciar() (None = las de siempre: datos/runa.db y ../bug-bounty-assistant).
@@ -417,10 +417,66 @@ def _ver_finding(item):
     dialogo.open()
 
 
+def _generar_reporte():
+    """Botón "Generar reporte" (6d): exporta (Fase 5) + report-builder del assistant con claude -p."""
+    with ui.card().classes("w-full"):
+        ui.label("Generar reporte para HackerOne").classes("text-lg font-medium")
+        ui.label("Exporta los confirmados del programa (dentro de su scope) al bug-bounty-assistant y "
+                 "su skill report-builder redacta un report.md por hallazgo. Nunca envía nada: lo revisás vos."
+                 ).classes("text-sm text-gray-600")
+        opciones = reportar.programas_assistant(_CARPETA_ASSISTANT)
+        with ui.row().classes("items-center gap-4"):
+            f_prog = ui.select(opciones, value=opciones[0] if opciones else None, label="Programa (scope del assistant)") \
+                .classes("min-w-64").mark("reporte-programa")
+            f_rehacer = ui.checkbox("rehacer los que ya tienen report.md").mark("reporte-rehacer")
+            hay_claude = ia.ruta_claude() is not None
+            texto = "Generar reporte" if hay_claude else f"Generar reporte: {ia.MENSAJE_SIN_CLAUDE}"
+            boton = ui.button(texto, icon="description").mark("generar-reporte")
+            if not hay_claude:
+                boton.disable()
+                ui.label(f"No encuentro `claude` en el PATH: {ia.MENSAJE_SIN_CLAUDE} "
+                         "(runa exportar + /report-builder en el assistant).").classes("text-sm text-orange-8") \
+                    .mark("sin-claude-reporte")
+        if not opciones:
+            ui.label("El assistant no tiene ningún scope/<programa>.scope.json: cargalo ahí primero.") \
+                .classes("text-sm text-gray-500")
+
+    def generar():
+        programa, rehacer = f_prog.value, bool(f_rehacer.value)
+        if not programa:
+            ui.notify("Elegí un programa.", type="warning")
+            return
+        ruta_base, assistant = _RUTA_BASE, _CARPETA_ASSISTANT
+        nombre = f"Generar reporte: {programa}"
+        try:
+            trabajos.GESTOR.lanzar(nombre, lambda ctx: reportar.generar(
+                ctx, programa, rehacer=rehacer, ruta_base=ruta_base, carpeta_assistant=assistant))
+        except trabajos.Ocupado as error:
+            ui.notify(str(error), type="warning")
+            return
+        ui.notify(f"{nombre} arrancó. El log está abajo; los report.md aparecen solos en la lista.")
+
+    boton.on_click(generar)
+
+
 def _pestana_reportes():
-    contenedor = ui.column().classes("w-full gap-4")
+    _generar_reporte()
+    with ui.expansion("Trabajo en segundo plano (Run / IA / reporte)", value=True).classes("w-full"):
+        _panel_trabajo()
+    contenedor = ui.column().classes("w-full gap-4 mt-2")
+    huella = {"valor": None}
+
+    def estado_actual():
+        return (tuple(p.name for p in panel.CARPETA_REPORTES.glob("*.html")) if panel.CARPETA_REPORTES.is_dir() else (),
+                tuple((i["programa"], i["id"], i["report_md"]) for i in panel.findings_exportados(_CARPETA_ASSISTANT)))
+
+    def recargar_si_cambio():
+        # Cuando el report-builder termina, el report.md aparece sin tocar nada
+        if estado_actual() != huella["valor"]:
+            dibujar()
 
     def dibujar():
+        huella["valor"] = estado_actual()
         contenedor.clear()
         with contenedor:
             ui.button("Recargar", icon="refresh", on_click=dibujar).props("flat")
@@ -450,6 +506,7 @@ def _pestana_reportes():
                     ui.label(item["fecha"]).classes("text-xs text-gray-500")
 
     dibujar()
+    ui.timer(3.0, recargar_si_cambio)
 
 
 # ---------------------------------------------------------------- página y arranque

@@ -203,15 +203,21 @@ def formatear_evento(linea, estado):
     return None
 
 
-def revisar(ctx, repo=None, severidades=None, carpetas=(), ruta_base=None):
-    """El trabajo del botón: chequea la suscripción y corre la skill. Devuelve el evento result."""
+def preparar(ctx):
+    """Antes de lanzar: claude en el PATH + suscripción. Devuelve (ruta de claude, entorno sin API)."""
     claude = ruta_claude()
     if not claude:
         raise ErrorIA(f"No encuentro `claude` en el PATH: {MENSAJE_SIN_CLAUDE}.")
     entorno = entorno_suscripcion()
     chequear_suscripcion(ctx, claude, entorno)
     ctx.chequear()
+    return claude, entorno
 
+
+def correr_claude(ctx, comando, cwd, entorno):
+    """Corre `claude -p` mostrando los eventos en el log; corta si usa una clave API.
+    Devuelve el evento result. Lo usan los botones "Revisar con IA" (6c) y "Generar reporte" (6d)."""
+    assert "--dangerously-skip-permissions" not in comando
     estado = {"api": False, "resultado": None}
 
     def al_linea(linea):
@@ -220,11 +226,17 @@ def revisar(ctx, repo=None, severidades=None, carpetas=(), ruta_base=None):
             ctx.abortar()
         return texto
 
-    comando = armar_comando(claude, repo, severidades, carpetas, ruta_base)
-    ctx.log("Lanzando: claude -p /revisar-hallazgos (permisos mínimos, modo dontAsk)")
-    codigo = ctx.correr(comando, cwd=str(RAIZ), env=entorno, formatear=al_linea)
+    codigo = ctx.correr(comando, cwd=str(cwd), env=entorno, formatear=al_linea)
     if estado["api"]:
         raise ErrorIA("Se cortó: estaba usando una clave API.")
     if codigo != 0 and not estado["resultado"]:
         raise ErrorIA(f"claude terminó con código {codigo}.")
     return estado["resultado"]
+
+
+def revisar(ctx, repo=None, severidades=None, carpetas=(), ruta_base=None):
+    """El trabajo del botón: chequea la suscripción y corre la skill. Devuelve el evento result."""
+    claude, entorno = preparar(ctx)
+    comando = armar_comando(claude, repo, severidades, carpetas, ruta_base)
+    ctx.log("Lanzando: claude -p /revisar-hallazgos (permisos mínimos, modo dontAsk)")
+    return correr_claude(ctx, comando, RAIZ, entorno)

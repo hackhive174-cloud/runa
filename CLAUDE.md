@@ -79,6 +79,7 @@ $env:PYTHONUTF8=1
 
 # Web local (Fase 6): http://127.0.0.1:8090, misma datos\runa.db. Ctrl+C la cierra
 # Pestañas: Hallazgos · Scope + Run (CSV de HackerOne -> elegir repos -> clonar + Semgrep) · Mis reportes
+# (Mis reportes tiene el botón Generar reporte: export + report-builder del assistant)
 .\runa.bat web [--puerto 8090] [--base x.db] [--no-abrir]
 
 # Tests (sin red). Con $env:RUNA_TEST_SEMGREP=1 corre también el de punta a punta (usa red)
@@ -95,6 +96,8 @@ mata el proceso; `GESTOR` único) · `corrida.py` (botón Run: clonar/actualizar
 `ia.py` (botón "Revisar con IA": `claude -p "/revisar-hallazgos ..."` con `--permission-mode dontAsk`,
 `--allowedTools` solo de runa + `Edit(./datos/revisiones/**)`, sin variables de API, exige
 `claude auth status` = claude.ai; flags verificadas en la doc oficial, ver PRUEBAS.md 6c) ·
+`reportar.py` (botón "Generar reporte": `exportar()` + `claude -p "/report-builder ..."` con cwd = assistant,
+solo puede escribir `Edit(./findings/<P>/runa-*/report.md)`, sin Bash ni red; no pisa report.md salvo "rehacer") ·
 `__main__.py` (CLI). `runa contexto` muestra el "Alcance según el scope" (instruction del CSV). Tablas de `runa.db`: `hallazgos`, `programas`, `scope`.
 Ejemplo real de CSV: `ejemplos/scopes_vercel.csv` (lo usan los tests).
 Skill de la capa IA: `.claude/skills/revisar-hallazgos/SKILL.md`. La IA escribe en la base

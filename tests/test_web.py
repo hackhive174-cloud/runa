@@ -137,6 +137,37 @@ class TestWeb(ConAssistantTemporal, unittest.IsolatedAsyncioTestCase):
                 await user.should_see("Revisar con IA: corré la skill desde VS Code")
                 self.assertFalse(user.find(marker="revisar-ia").elements.pop().enabled)
 
+    async def test_generar_reporte_deshabilitado_sin_claude(self):
+        from runa import ia
+        with mock.patch.object(ia, "ruta_claude", return_value=None):
+            async with user_simulation(self.web.raiz) as user:
+                await user.open("/")
+                await user.should_see(marker="sin-claude-reporte")
+                self.assertFalse(user.find(marker="generar-reporte").elements.pop().enabled)
+
+    async def test_generar_reporte_lanza_y_aparece_en_mis_reportes(self):
+        from runa import exportar, ia, reportar, trabajos
+        llamadas = []
+        def falso(ctx, programa, rehacer, ruta_base, carpeta_assistant):
+            llamadas.append((programa, rehacer, ruta_base, carpeta_assistant))
+            exportar.validar_programa(programa)
+            carpeta = carpeta_assistant / "findings" / programa / f"runa-{ID_SQLI_PY}"
+            carpeta.mkdir(parents=True)
+            (carpeta / "finding.json").write_text('{"tipo": "SQLi"}', encoding="utf-8")
+            (carpeta / "report.md").write_text("# borrador", encoding="utf-8")
+        with mock.patch.object(ia, "ruta_claude", return_value="claude.exe"), \
+                mock.patch.object(reportar, "generar",
+                                  lambda ctx, programa, rehacer, ruta_base, carpeta_assistant:
+                                  falso(ctx, programa, rehacer, ruta_base, carpeta_assistant)):
+            async with user_simulation(self.web.raiz) as user:
+                await user.open("/")
+                self.assertEqual(user.find(marker="reporte-programa").elements.pop().value, PROGRAMA)
+                user.find(marker="reporte-rehacer").elements.pop().value = True
+                user.find(marker="generar-reporte").click()
+                trabajos.GESTOR.actual.esperar(10)
+                await user.should_see("report.md listo", retries=60)   # la lista se recarga sola
+        self.assertEqual(llamadas, [(PROGRAMA, True, self.ruta_base, self.assistant)])
+
     async def test_boton_ia_lanza_la_revision_con_el_filtro(self):
         from runa import ia, trabajos
         llamadas = []
