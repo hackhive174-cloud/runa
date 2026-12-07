@@ -74,13 +74,17 @@ $env:PYTHONUTF8=1
 .\runa.bat contexto [--estado nuevo] [--repo R] [--id X] [--alrededor 20]   # lo que lee la IA
 .\runa.bat aplicar datos\revisiones\revision-AAAAMMDD-HHMM.json             # lo que escribe la IA
 
+# Export (Fase 5): confirmados -> ..\bug-bounty-assistant\findings\<P>\runa-<id>\ (finding.json + codigo.txt)
+.\runa.bat exportar --programa <P> [--repo R] [--assistant ruta]   # exige scope\<P>.scope.json del assistant
+
 # Tests (sin red). Con $env:RUNA_TEST_SEMGREP=1 corre también el de punta a punta (usa red)
 .\.venv\Scripts\python.exe -X utf8 -m unittest discover -s tests -t . -v
 ```
 
 Módulos (`runa/`): `config.py` (rutas, packs de reglas) · `escaneo.py` (corre Semgrep) ·
 `hallazgos.py` (parser + deduplicado, lógica pura) · `base.py` (SQLite, migra sola columnas nuevas) · `reporte.py` (HTML, lógica pura) ·
-`contexto.py` (Markdown para la IA, lógica pura) · `__main__.py` (CLI).
+`contexto.py` (Markdown para la IA, lógica pura) · `exportar.py` (export al assistant, respeta su
+scope; `exportar()` la reusa la web) · `__main__.py` (CLI).
 Skill de la capa IA: `.claude/skills/revisar-hallazgos/SKILL.md`. La IA escribe en la base
 **solo vía `runa aplicar` / `runa marcar`** (validan id, estado y severidad), nunca SQL a mano.
 Severidad ajustada (`severidad_ajustada = 1`) y `estado` / `nota_ia` no se pisan al re-escanear.

@@ -8,6 +8,7 @@
     runa reporte [--ocultar-fp] ...        regenera el reporte HTML desde la base y lo abre
     runa contexto [--estado nuevo] ...     hallazgos + código alrededor, para la revisión IA (Fase 4)
     runa aplicar <revision.json>           aplica las decisiones de la revisión IA a la base
+    runa exportar --programa P [--repo R]  confirmados -> findings/<P>/ del bug-bounty-assistant
 """
 
 import argparse
@@ -15,9 +16,9 @@ import json
 import sys
 import webbrowser
 
-from runa import base, contexto, escaneo, hallazgos, reporte
+from runa import base, contexto, escaneo, exportar, hallazgos, reporte
 
-SUBCOMANDOS = ("listar", "marcar", "reporte", "contexto", "aplicar")
+SUBCOMANDOS = ("listar", "marcar", "reporte", "contexto", "aplicar", "exportar")
 
 
 def _consola_utf8():
@@ -254,6 +255,41 @@ def comando_aplicar(argumentos):
     return 1 if errores else 0
 
 
+# ---------------------------------------------------------------- exportar (Fase 5)
+
+def comando_exportar(argumentos):
+    parser = argparse.ArgumentParser(
+        prog="runa exportar",
+        description="Exporta los hallazgos CONFIRMADOS a findings/<programa>/ del bug-bounty-assistant "
+                    "(formato de su report-builder). Solo repos que estén en su scope.")
+    parser.add_argument("--programa", required=True,
+                        help="nombre del programa (tiene que existir scope/<programa>.scope.json)")
+    parser.add_argument("--repo", help="solo los hallazgos de este repo (nombre de carpeta)")
+    parser.add_argument("--assistant", help=f"carpeta del bug-bounty-assistant (por defecto {exportar.CARPETA_ASSISTANT})")
+    parser.add_argument("--base", help="ruta de la base SQLite (por defecto datos/runa.db)")
+    args = parser.parse_args(argumentos)
+
+    conexion = base.conectar(args.base)
+    try:
+        resultado = exportar.exportar(conexion, args.programa, args.repo, args.assistant)
+    except exportar.ErrorExportar as error:
+        print(f"ERROR: {error}", file=sys.stderr)
+        return 2
+    finally:
+        conexion.close()
+
+    for id_, carpeta in resultado["exportados"]:
+        print(f"  {id_}: exportado -> {carpeta}")
+    for id_, motivo in resultado["saltados"]:
+        print(f"  {id_}: NO exportado ({motivo})", file=sys.stderr)
+    print(f"\n  {len(resultado['exportados'])} exportado(s), {len(resultado['saltados'])} fuera de scope.")
+    if not resultado["exportados"] and not resultado["saltados"]:
+        print("  No hay hallazgos confirmados con esos filtros (marcá con: runa marcar <id> --estado confirmado).")
+    elif resultado["exportados"]:
+        print(f"  Siguiente paso: en el bug-bounty-assistant, correr report-builder sobre {resultado['carpeta']}")
+    return 0
+
+
 # ---------------------------------------------------------------- reporte
 
 def comando_reporte(argumentos):
@@ -299,7 +335,7 @@ def main(argumentos=None):
     if argumentos and argumentos[0] in SUBCOMANDOS:
         comando = {"listar": comando_listar, "marcar": comando_marcar,
                    "reporte": comando_reporte, "contexto": comando_contexto,
-                   "aplicar": comando_aplicar}[argumentos[0]]
+                   "aplicar": comando_aplicar, "exportar": comando_exportar}[argumentos[0]]
         return comando(argumentos[1:])
     return comando_escanear(argumentos)
 

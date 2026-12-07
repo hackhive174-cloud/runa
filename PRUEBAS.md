@@ -309,6 +309,54 @@ lo importante es que los 5 reales salgan confirmados y los 2 de ruido como falso
 
 ---
 
+## Fase 5 — Export al bug-bounty-assistant
+
+`runa exportar --programa <P>` copia los hallazgos **confirmados** a
+`..\bug-bounty-assistant\findings\<P>\runa-<id>\`, con el formato que ya usa su
+`report-builder` (una carpeta por hallazgo):
+- `finding.json` → tipo, severidad sugerida, archivo:línea, regla, nota_ia, url del repo, fecha.
+- `codigo.txt` → la evidencia estática: el código alrededor del bug, marcado con `>>`.
+  (En los hallazgos dinámicos del assistant la evidencia es `request.txt`/`response.txt`.)
+
+Respeta el scope del assistant: sin `scope\<P>.scope.json` no exporta nada, y solo exporta
+repos que estén en `in_scope_source_code` (y no en `out_of_scope`, que gana).
+Re-exportar actualiza `finding.json` y `codigo.txt`, pero **nunca pisa `report.md`**.
+La lógica está en `runa/exportar.py` → `exportar(...)`, lista para que la use la web (6d).
+
+### 1. Tests automáticos
+```powershell
+.\.venv\Scripts\python.exe -X utf8 -m unittest discover -s tests -t . -v
+```
+- [ ] `OK (skipped=1)` — 77 tests (12 nuevos en `test_exportar.py`).
+
+### 2. Sin scope, no exporta
+```powershell
+.\runa.bat exportar --programa ms
+```
+- [ ] `ERROR: No existe ...\bug-bounty-assistant\scope\ms.scope.json. Cargá primero el scope...`
+
+### 3. Exportar a un assistant de prueba (sin tocar el real)
+```powershell
+mkdir $env:TEMP\asist-prueba\scope -Force
+'{"programa":"prueba","in_scope_source_code":["https://github.com/hackhive/objetivo-vulnerable"]}' |
+  Out-File -Encoding utf8 $env:TEMP\asist-prueba\scope\prueba.scope.json
+.\runa.bat exportar --programa prueba --assistant $env:TEMP\asist-prueba
+```
+- [ ] `6 exportado(s), 0 fuera de scope.` (los 6 confirmados del objetivo).
+- [ ] En `findings\prueba\runa-2535744e5026\` hay `finding.json` (con la nota IA) y `codigo.txt`
+      (línea 19 marcada con `>>`).
+- [ ] Cambiá el scope a otra URL y repetí: `0 exportado(s), 6 fuera de scope` y el motivo de cada uno.
+
+### 4. Con el assistant real (cuando tengas un hallazgo confirmado de un programa)
+```powershell
+.\runa.bat exportar --programa <programa> [--repo <repo>]
+```
+Después, en Claude Code abierto en `bug-bounty-assistant`: pedirle el `report-builder` sobre
+`findings\<programa>\`.
+- [ ] El report-builder escribe `report.md` en cada carpeta `runa-<id>`.
+
+---
+
 ## Dudas / pendientes anotados
 
 - **OneDrive:** el SPEC recomienda que runa viva fuera de OneDrive. Hoy está en
@@ -363,3 +411,12 @@ lo importante es que los 5 reales salgan confirmados y los 2 de ruido como falso
   programa, pero conviene confirmarlo).
 - **"Importar de mirador (Git Exposed)"** estaba en la Fase 5 vieja y salió del plan nuevo;
   quedó en "Fuera de alcance (por ahora)" del SPEC.
+- **Export y PoC dinámica:** el report-builder dice "si falta evidencia reproducible, lo marco
+  como INCOMPLETO". Un hallazgo de runa trae evidencia de código (`codigo.txt`), no
+  request/response. Para programas que aceptan revisión de código alcanza; si el programa pide
+  PoC dinámica, el report-builder lo va a marcar INCOMPLETO (es lo correcto). `finding.json` lo
+  avisa en `poc_dinamica`.
+- **Nombre del repo vs scope:** el export reconoce el repo por el nombre de carpeta (`ms`) o por
+  `owner__repo` (como clonará la Fase 6b). Si escaneaste con `--origen` un nombre distinto al del
+  repo en GitHub, el export lo va a dar como fuera de scope (ante la duda, no exporta).
+- **Formato CWE / CVSS:** runa no guarda el CWE de Semgrep; el report-builder lo propone.

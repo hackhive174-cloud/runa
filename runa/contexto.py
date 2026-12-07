@@ -12,7 +12,7 @@ from pathlib import Path
 LINEAS_ALREDEDOR = 20
 
 
-def _codigo_alrededor(h, alrededor):
+def codigo_alrededor(h, alrededor):
     """Lee el archivo real y devuelve (texto, aviso). Las líneas del bug van marcadas con '>>'.
 
     Si no se puede leer (base vieja sin `carpeta`, archivo movido), se usa el fragmento
@@ -52,7 +52,7 @@ def armar(hallazgos, alrededor=LINEAS_ALREDEDOR):
 
     partes = [f"# runa — {len(hallazgos)} hallazgo(s) para revisar\n"]
     for i, h in enumerate(hallazgos, start=1):
-        codigo, aviso = _codigo_alrededor(h, alrededor)
+        codigo, aviso = codigo_alrededor(h, alrededor)
         otras = [r for r in (h.get("reglas") or "").split(", ") if r and r != h["regla"]]
         ruta_completa = str(Path(h["carpeta"]) / h["archivo"]) if h.get("carpeta") else h["archivo"]
         partes.append(f"""

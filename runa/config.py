@@ -18,3 +18,7 @@ MAX_LINEAS_PARA_AGRUPAR = 10
 
 # Líneas de contexto arriba y abajo del bug que se guardan en "fragmento"
 LINEAS_CONTEXTO = 1
+
+# Carpeta del bug-bounty-assistant (hermano de runa dentro de hackhive/).
+# `runa exportar` escribe en <assistant>/findings/<programa>/ y lee <assistant>/scope/.
+CARPETA_ASSISTANT = RAIZ.parent / "bug-bounty-assistant"
