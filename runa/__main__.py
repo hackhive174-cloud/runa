@@ -9,6 +9,7 @@
     runa contexto [--estado nuevo] ...     hallazgos + código alrededor, para la revisión IA (Fase 4)
     runa aplicar <revision.json>           aplica las decisiones de la revisión IA a la base
     runa exportar --programa P [--repo R]  confirmados -> findings/<P>/ del bug-bounty-assistant
+    runa web [--puerto N] [--no-abrir]     web local (NiceGUI) en 127.0.0.1, misma base
 """
 
 import argparse
@@ -18,7 +19,7 @@ import webbrowser
 
 from runa import base, contexto, escaneo, exportar, hallazgos, reporte
 
-SUBCOMANDOS = ("listar", "marcar", "reporte", "contexto", "aplicar", "exportar")
+SUBCOMANDOS = ("listar", "marcar", "reporte", "contexto", "aplicar", "exportar", "web")
 
 
 def _consola_utf8():
@@ -290,6 +291,23 @@ def comando_exportar(argumentos):
     return 0
 
 
+# ---------------------------------------------------------------- web (Fase 6)
+
+def comando_web(argumentos):
+    from runa.config import PUERTO_WEB
+    parser = argparse.ArgumentParser(prog="runa web",
+                                     description="Web local de runa (solo 127.0.0.1), con la misma base que la consola.")
+    parser.add_argument("--puerto", type=int, default=PUERTO_WEB, help=f"puerto (por defecto {PUERTO_WEB})")
+    parser.add_argument("--base", help="ruta de la base SQLite (por defecto datos/runa.db)")
+    parser.add_argument("--no-abrir", action="store_true", help="no abrir el navegador")
+    args = parser.parse_args(argumentos)
+    # Se importa recién acá: el resto de los comandos no necesita NiceGUI
+    from runa import web
+    print(f"runa web: http://127.0.0.1:{args.puerto}  (Ctrl+C para cerrar)")
+    web.iniciar(args.base, args.puerto, abrir=not args.no_abrir)
+    return 0
+
+
 # ---------------------------------------------------------------- reporte
 
 def comando_reporte(argumentos):
@@ -335,7 +353,8 @@ def main(argumentos=None):
     if argumentos and argumentos[0] in SUBCOMANDOS:
         comando = {"listar": comando_listar, "marcar": comando_marcar,
                    "reporte": comando_reporte, "contexto": comando_contexto,
-                   "aplicar": comando_aplicar, "exportar": comando_exportar}[argumentos[0]]
+                   "aplicar": comando_aplicar, "exportar": comando_exportar,
+                   "web": comando_web}[argumentos[0]]
         return comando(argumentos[1:])
     return comando_escanear(argumentos)
 

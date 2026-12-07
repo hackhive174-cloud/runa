@@ -77,6 +77,9 @@ $env:PYTHONUTF8=1
 # Export (Fase 5): confirmados -> ..\bug-bounty-assistant\findings\<P>\runa-<id>\ (finding.json + codigo.txt)
 .\runa.bat exportar --programa <P> [--repo R] [--assistant ruta]   # exige scope\<P>.scope.json del assistant
 
+# Web local (Fase 6): http://127.0.0.1:8090, misma datos\runa.db. Ctrl+C la cierra
+.\runa.bat web [--puerto 8090] [--base x.db] [--no-abrir]
+
 # Tests (sin red). Con $env:RUNA_TEST_SEMGREP=1 corre también el de punta a punta (usa red)
 .\.venv\Scripts\python.exe -X utf8 -m unittest discover -s tests -t . -v
 ```
@@ -84,12 +87,16 @@ $env:PYTHONUTF8=1
 Módulos (`runa/`): `config.py` (rutas, packs de reglas) · `escaneo.py` (corre Semgrep) ·
 `hallazgos.py` (parser + deduplicado, lógica pura) · `base.py` (SQLite, migra sola columnas nuevas) · `reporte.py` (HTML, lógica pura) ·
 `contexto.py` (Markdown para la IA, lógica pura) · `exportar.py` (export al assistant, respeta su
-scope; `exportar()` la reusa la web) · `__main__.py` (CLI).
+scope; `exportar()` la reusa la web) · `panel.py` (lógica de la web: filtros, programas, Mis
+reportes; pura) · `web.py` (NiceGUI, solo dibuja; `raiz()` es la página) · `__main__.py` (CLI).
 Skill de la capa IA: `.claude/skills/revisar-hallazgos/SKILL.md`. La IA escribe en la base
 **solo vía `runa aplicar` / `runa marcar`** (validan id, estado y severidad), nunca SQL a mano.
 Severidad ajustada (`severidad_ajustada = 1`) y `estado` / `nota_ia` no se pisan al re-escanear.
 El reporte HTML: un solo archivo, CSS adentro, **sin JS ni recursos externos**, y **todo texto del
 repo escaneado se escapa** (`reporte._e`): el código ajeno nunca se ejecuta en el reporte.
+En la web, el texto del repo escaneado va **solo** por `ui.label` / tabla, **nunca** `ui.html` ni
+`ui.markdown`. La web abre una conexión corta a la base por operación (no traba a la consola).
+Tests de la web: `nicegui.testing.user_simulation` (usuario simulado, sin navegador).
 `runa.bat` tiene que quedar en **ASCII puro** (cmd rompe con acentos o rayas largas).
 
 Recrear el entorno desde cero:

@@ -15,3 +15,5 @@ semgrep-salida*.json
 repos/
 # Permisos locales de Claude Code (personales). Los skills de .claude/skills/ SI van a git
 .claude/settings.local.json
+# Almacenamiento local de NiceGUI (web de runa)
+.nicegui/

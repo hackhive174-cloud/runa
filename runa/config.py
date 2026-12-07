@@ -22,3 +22,7 @@ LINEAS_CONTEXTO = 1
 # Carpeta del bug-bounty-assistant (hermano de runa dentro de hackhive/).
 # `runa exportar` escribe en <assistant>/findings/<programa>/ y lee <assistant>/scope/.
 CARPETA_ASSISTANT = RAIZ.parent / "bug-bounty-assistant"
+
+# Puerto de la web local (Fase 6): http://127.0.0.1:PUERTO_WEB
+# (mirador usa 8080 y 8081; runa va aparte para poder tener las dos abiertas)
+PUERTO_WEB = 8090

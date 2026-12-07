@@ -357,6 +357,67 @@ Después, en Claude Code abierto en `bug-bounty-assistant`: pedirle el `report-b
 
 ---
 
+## Fase 6a — Web local (esqueleto)
+
+`.\runa.bat web` abre **http://127.0.0.1:8090** (solo localhost; mirador usa 8080/8081).
+Usa la **misma `datos\runa.db`** que la consola. Dos pestañas:
+- **Hallazgos:** tabla con filtros (programa, repo, estado, severidad). Click en una fila →
+  detalle con badges, mensaje de Semgrep, **Nota IA**, ±20 líneas de código y el formulario
+  **Marcar** (estado, severidad, nota) que usa `base.marcar` (misma validación que `runa marcar`).
+  Cada 5 s mira si la base cambió (ej.: marcaste desde la consola) y refresca la tabla.
+- **Mis reportes:** los HTML de `reportes\` (se abren en otra pestaña) y los findings que
+  exportó runa al assistant (`findings\<P>\runa-*`): click → `report.md` / `finding.json` /
+  `codigo.txt` en texto plano, y botón "Abrir carpeta".
+
+Programas: hasta la Fase 6b salen de los scope del assistant (un repo es de un programa si está
+en su `in_scope_source_code`). Código y notas del repo escaneado se muestran SIEMPRE como texto.
+
+Lógica en `runa/panel.py` (pura, testeable); dibujo en `runa/web.py`.
+
+### 0. Instalar NiceGUI (una vez)
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+### 1. Tests automáticos
+```powershell
+.\.venv\Scripts\python.exe -X utf8 -m unittest discover -s tests -t . -v
+```
+- [ ] `OK (skipped=1)` — 91 tests (12 en `test_panel.py`, 2 en `test_web.py` con usuario simulado
+      de NiceGUI: click en fila, nota con `<script>` que se ve como texto, guardar en la base).
+
+### 2. Abrir la web
+```powershell
+.\runa.bat web
+```
+- [ ] Se abre el navegador en `http://127.0.0.1:8090` con la tabla y el resumen
+      (`97 hallazgo(s) · confirmado: 6 · ...` con tu base actual).
+- [ ] Filtro Repo = `ms` → 11 hallazgos. Sumando Estado = `revisado` → los 3 de `release.yml`.
+
+### 3. Detalle y marcar
+- [ ] Click en un hallazgo → nota IA en el recuadro amarillo y el código con `>>` en la línea del bug.
+- [ ] Cambiar estado/severidad/nota y **Guardar** → aviso "Guardado en runa.db" y la tabla se actualiza.
+- [ ] En otra consola: `.\runa.bat listar --repo ms` → se ve el cambio.
+
+### 4. De la consola a la web
+- [ ] Con la web abierta: `.\runa.bat marcar 75a9 --estado nuevo` → en ≤ 5 s la tabla lo muestra
+      (si tenías el detalle abierto, apretá "Recargar" para refrescarlo).
+
+### 5. Mis reportes
+- [ ] Aparece `runa-ms.html` (y los demás) → click lo abre en otra pestaña.
+- [ ] Si exportaste algo (Fase 5), aparece `programa / runa-<id>` con "sin report.md" o
+      "report.md listo"; click → se ven los archivos; "Abrir carpeta" abre el Explorador.
+
+### 6. Solo localhost
+```powershell
+Get-NetTCPConnection -LocalPort 8090 -State Listen
+```
+- [ ] `LocalAddress` es `127.0.0.1` (no `0.0.0.0`).
+
+Ctrl+C en la consola cierra la web.
+
+---
+
 ## Dudas / pendientes anotados
 
 - **OneDrive:** el SPEC recomienda que runa viva fuera de OneDrive. Hoy está en
@@ -420,3 +481,10 @@ Después, en Claude Code abierto en `bug-bounty-assistant`: pedirle el `report-b
   `owner__repo` (como clonará la Fase 6b). Si escaneaste con `--origen` un nombre distinto al del
   repo en GitHub, el export lo va a dar como fuera de scope (ante la duda, no exporta).
 - **Formato CWE / CVSS:** runa no guarda el CWE de Semgrep; el report-builder lo propone.
+- **Web: detalle abierto y cambios de afuera.** La tabla se refresca sola si la base cambió, pero
+  el detalle abierto no (para no borrarte lo que estás escribiendo en la nota). "Recargar" lo
+  refresca. Si guardás desde la web, lo tuyo pisa lo que se haya marcado afuera en ese hallazgo.
+- **Programas antes de la 6b:** salen de los `scope\*.scope.json` del assistant. Si un repo no está
+  en ningún `in_scope_source_code`, el filtro Programa no lo muestra (se ve con "(todos)").
+- **Tests de la web:** usan `nicegui.testing.user_simulation`, que solo resetea bien si ve la
+  variable `PYTEST_CURRENT_TEST`; el test la pone y la saca (detalle interno de NiceGUI 3.18).
