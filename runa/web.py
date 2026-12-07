@@ -392,11 +392,13 @@ def _pestana_scope():
             for programa, filas in scopes.items():
                 cuenta = scope_h1.resumen(filas)
                 titulo = f"{programa} — " + ", ".join(f"{k}: {v}" for k, v in sorted(cuenta.items()))
-                with ui.expansion(titulo).classes("w-full border rounded"):
-                    ui.table(columns=COLUMNAS_SCOPE, rows=panel.filas_scope_tabla(filas), row_key="identifier",
-                             pagination=50).classes("w-full").props("dense flat wrap-cells")
+                # El botón va AFUERA del desplegable: tiene que verse sin abrirlo
+                with ui.row().classes("w-full items-start no-wrap gap-2"):
+                    with ui.expansion(titulo).classes("grow border rounded"):
+                        ui.table(columns=COLUMNAS_SCOPE, rows=panel.filas_scope_tabla(filas), row_key="identifier",
+                                 pagination=50).classes("w-full").props("dense flat wrap-cells")
                     ui.button("Cerrar programa", icon="delete_forever", color="red",
-                              on_click=lambda p=programa: cerrar(p)).props("flat dense").mark("cerrar-programa")
+                              on_click=lambda p=programa: cerrar(p)).props("outline").mark("cerrar-programa")
 
             sueltas = panel.orgs(scopes)
             if sueltas:
@@ -410,6 +412,10 @@ def _pestana_scope():
             ui.label("3. Repos para escanear").classes("text-lg font-medium mt-4")
             ui.label("Ninguno viene tildado: hay repos enormes (next.js, turborepo). Run = git clone --depth 1 "
                      "en repos/<owner>__<repo> (o actualizar si ya está) + Semgrep.").classes("text-xs text-gray-500")
+            if scopes:
+                ui.label("Esta lista sale del scope de los programas guardados. \"Borrar repo\" saca su carpeta "
+                         "clonada y sus hallazgos, pero el repo sigue acá. Para vaciar la lista: \"Cerrar "
+                         "programa\" (arriba, en 2).").classes("text-xs text-orange-8")
             tabla = ui.table(columns=COLUMNAS_REPOS, rows=panel.repos_para_run(scopes), row_key="clave",
                              selection="multiple", pagination=50) \
                 .classes("w-full").props("dense flat wrap-cells").mark("tabla-repos")
