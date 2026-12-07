@@ -24,12 +24,13 @@ from runa.config import CARPETA_ASSISTANT
 MAX_TURNOS = 60
 
 
-def programas_assistant(carpeta_assistant=None):
-    """Programas con scope cargado en el assistant (scope/<P>.scope.json): los únicos exportables."""
+def programas_assistant(carpeta_assistant=None, programas_db=()):
+    """Programas exportables: los que tienen scope/<P>.scope.json en el assistant y los importados
+    por CSV en runa (`programas_db`, nombres de base.listar_programas). Sin repetir."""
     carpeta = Path(carpeta_assistant or CARPETA_ASSISTANT) / "scope"
-    if not carpeta.is_dir():
-        return []
-    nombres = (r.name[: -len(".scope.json")] for r in carpeta.glob("*.scope.json"))
+    nombres = set(programas_db)
+    if carpeta.is_dir():
+        nombres.update(r.name[: -len(".scope.json")] for r in carpeta.glob("*.scope.json"))
     return sorted(n for n in nombres if exportar.PATRON_PROGRAMA.match(n))
 
 

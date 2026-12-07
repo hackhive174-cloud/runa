@@ -12,8 +12,9 @@ en runa (análisis estático) la evidencia es el código. El `report-builder` de
 escribe report.md en esa misma carpeta: runa nunca lo toca al re-exportar.
 
 Scope: antes de exportar se lee <assistant>/scope/<programa>.scope.json (regla dura
-del assistant: sin scope no se hace nada). Solo se exportan hallazgos de repos que
-estén en `in_scope_source_code` y no en `out_of_scope` (out_of_scope gana).
+del assistant: sin scope no se hace nada). Si no existe, se usa el CSV de HackerOne de ese
+programa importado en runa (solo los repos que pagan). Solo se exportan hallazgos de repos
+que estén en `in_scope_source_code` y no en `out_of_scope` (out_of_scope gana).
 
 La función principal es `exportar(...)`: la usan la CLI (`runa exportar`) y la web (Fase 6d).
 """
@@ -23,7 +24,7 @@ import re
 from datetime import datetime, timezone
 from pathlib import Path
 
-from runa import base, contexto
+from runa import base, contexto, scope_h1
 from runa.config import CARPETA_ASSISTANT
 
 # Nombre de programa válido: el mismo estilo que los scope del assistant (arc-bbp, live-nation).
@@ -94,6 +95,32 @@ def leer_scope(programa, carpeta_assistant=None):
         raise ErrorExportar(f"No pude leer {ruta}: {error}") from error
 
 
+def scope_desde_csv(programa, filas):
+    """El scope de un programa importado por CSV en runa (Scope + Run), con la forma del
+    scope.json del assistant. Solo entran los repos que PAGAN (bounty y submission en true):
+    ante la duda, no se exporta."""
+    urls = [f"https://github.com/{f['owner']}/{f['repo']}" for f in filas
+            if f["tipo"] == scope_h1.REPO and f["paga"]]
+    return {"programa": programa, "in_scope_source_code": urls, "out_of_scope": [],
+            "origen": "CSV de HackerOne importado en runa"}
+
+
+def scope_para(conexion, programa, carpeta_assistant=None):
+    """El scope para exportar: scope/<programa>.scope.json del assistant si existe (manda ese);
+    si no, el CSV de HackerOne de ese programa guardado en runa.db. Error claro si no hay ninguno."""
+    validar_programa(programa)
+    carpeta = Path(carpeta_assistant or CARPETA_ASSISTANT)
+    if (carpeta / "scope" / f"{programa}.scope.json").is_file() or conexion is None:
+        return leer_scope(programa, carpeta)
+    if not carpeta.is_dir():
+        raise ErrorExportar(f"No encuentro el bug-bounty-assistant en {carpeta} (usá --assistant <ruta>).")
+    filas = base.listar_scope(conexion, programa)
+    if not filas:
+        raise ErrorExportar(f"No existe scope para '{programa}': ni {carpeta / 'scope' / (programa + '.scope.json')} "
+                            "en el assistant ni un CSV de HackerOne de ese programa importado en runa (Scope + Run).")
+    return scope_desde_csv(programa, filas)
+
+
 def validar_programa(programa):
     if not PATRON_PROGRAMA.match(programa or ""):
         raise ErrorExportar(f"Nombre de programa '{programa}' no válido: usá minúsculas, números, "
@@ -145,7 +172,7 @@ def exportar(conexion, programa, repo=None, carpeta_assistant=None, alrededor=co
     Lanza ErrorExportar si no se puede exportar nada (programa inválido, sin scope...).
     Re-exportar pisa finding.json y codigo.txt, pero nunca report.md (lo escribe el report-builder).
     """
-    scope = leer_scope(programa, carpeta_assistant)
+    scope = scope_para(conexion, programa, carpeta_assistant)
     destino = Path(carpeta_assistant or CARPETA_ASSISTANT) / "findings" / programa
     resultado = {"carpeta": destino, "exportados": [], "saltados": []}
 

@@ -58,6 +58,9 @@ class TestComando(ConAssistantTemporal):
         (self.assistant / "scope" / "Malo Nombre.scope.json").write_text("{}", encoding="utf-8")
         self.assertEqual(reportar.programas_assistant(self.assistant), [PROGRAMA])
         self.assertEqual(reportar.programas_assistant(self.carpeta_tmp / "no-existe"), [])
+        # + los programas importados por CSV en runa, sin repetir
+        self.assertEqual(reportar.programas_assistant(self.assistant, ["vercel", PROGRAMA, "Malo Nombre"]),
+                         sorted([PROGRAMA, "vercel"]))
 
     def test_a_redactar_respeta_report_md_existente(self):
         a, b = self.carpeta_tmp / "a", self.carpeta_tmp / "b"

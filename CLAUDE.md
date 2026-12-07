@@ -78,7 +78,7 @@ $env:PYTHONUTF8=1
 .una.bat borrar [--repo R] [--estado E,E] [--severidad S,S] --si
 
 # Export (Fase 5): confirmados -> ..\bug-bounty-assistant\findings\<P>\runa-<id>\ (finding.json + codigo.txt)
-.\runa.bat exportar --programa <P> [--repo R] [--assistant ruta]   # exige scope\<P>.scope.json del assistant
+.\runa.bat exportar --programa <P> [--repo R] [--assistant ruta]   # scope: scope\<P>.scope.json del assistant, o si no existe el CSV de <P> importado en runa.db (solo repos que pagan)
 
 # Web local (Fase 6): http://127.0.0.1:8090, misma datos\runa.db. Ctrl+C la cierra
 # Pestañas: Hallazgos · Scope + Run (CSV de HackerOne -> elegir repos -> clonar + Semgrep) · Mis reportes

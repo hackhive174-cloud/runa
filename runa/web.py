@@ -478,9 +478,9 @@ def _generar_reporte():
         ui.label("Exporta los confirmados del programa (dentro de su scope) al bug-bounty-assistant y "
                  "su skill report-builder redacta un report.md por hallazgo. Nunca envía nada: lo revisás vos."
                  ).classes("text-sm text-gray-600")
-        opciones = reportar.programas_assistant(_CARPETA_ASSISTANT)
+        opciones = reportar.programas_assistant(_CARPETA_ASSISTANT, list(_leer_scopes()))
         with ui.row().classes("items-center gap-4"):
-            f_prog = ui.select(opciones, value=opciones[0] if opciones else None, label="Programa (scope del assistant)") \
+            f_prog = ui.select(opciones, value=opciones[0] if opciones else None, label="Programa (CSV de runa o scope del assistant)") \
                 .classes("min-w-64").mark("reporte-programa")
             f_rehacer = ui.checkbox("rehacer los que ya tienen report.md").mark("reporte-rehacer")
             hay_claude = ia.ruta_claude() is not None
@@ -492,7 +492,8 @@ def _generar_reporte():
                          "(runa exportar + /report-builder en el assistant).").classes("text-sm text-orange-8") \
                     .mark("sin-claude-reporte")
         if not opciones:
-            ui.label("El assistant no tiene ningún scope/<programa>.scope.json: cargalo ahí primero.") \
+            ui.label("No hay programas: subí el CSV de HackerOne en Scope + Run (o cargá un "
+                     "scope/<programa>.scope.json en el assistant).") \
                 .classes("text-sm text-gray-500")
 
     def generar():

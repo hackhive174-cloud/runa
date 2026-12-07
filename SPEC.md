@@ -173,8 +173,9 @@ con `claude -p`. El resultado aparece en "Mis reportes".
 
 ✅ "Aprieto Generar reporte y el reporte para HackerOne aparece en Mis reportes."
 
-Hecho así (ver PRUEBAS.md, Fase 6d): en "Mis reportes" se elige el programa (los que tienen
-`scope/<P>.scope.json` en el assistant). Corre `claude -p "/report-builder ..."` con la carpeta de
+Hecho así (ver PRUEBAS.md, Fase 6d): en "Mis reportes" se elige el programa: los que tienen
+`scope/<P>.scope.json` en el assistant, y los importados por CSV en runa. Si un programa tiene los
+dos, manda el scope.json. Si solo tiene CSV, entran solo los repos que pagan. Corre `claude -p "/report-builder ..."` con la carpeta de
 trabajo = el assistant, en modo `dontAsk`. Lo único que puede escribir es
 `findings/<P>/runa-*/report.md`, y no tiene Bash ni red. Los `report.md` que ya existen no se pisan,
 salvo que tildes "rehacer". Como la evidencia de runa es código (no request/response), lo que pide

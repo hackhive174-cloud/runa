@@ -104,6 +104,33 @@ class TestScope(ConAssistantTemporal):
         with self.assertRaises(exportar.ErrorExportar):
             exportar.exportar(self.conexion, "no-existe", carpeta_assistant=self.assistant)
 
+    def test_sin_scope_json_usa_el_csv_importado_en_runa(self):
+        from runa import scope_h1
+        # Programa importado por CSV en runa (6b), sin scope.json en el assistant
+        filas = scope_h1.leer_csv(
+            "identifier,asset_type,instruction,eligible_for_bounty,eligible_for_submission,max_severity\n"
+            "https://github.com/hackhive/objetivo-vulnerable,SOURCE_CODE,,true,true,critical\n"
+            "https://github.com/hackhive/no-paga,SOURCE_CODE,,false,true,critical\n"
+            "https://github.com/hackhive,SOURCE_CODE,org entera,true,true,critical\n"
+            "ejemplo.com,URL,,true,true,critical\n")
+        base.guardar_programa(self.conexion, "desde-csv", filas)
+        scope = exportar.scope_para(self.conexion, "desde-csv", self.assistant)
+        self.assertEqual(scope["in_scope_source_code"], ["https://github.com/hackhive/objetivo-vulnerable"])
+        base.marcar(self.conexion, ID_SQLI_PY, "confirmado")
+        r = exportar.exportar(self.conexion, "desde-csv", carpeta_assistant=self.assistant)
+        self.assertEqual([i for i, _ in r["exportados"]], [ID_SQLI_PY])
+        self.assertTrue((self.assistant / "findings" / "desde-csv" / f"runa-{ID_SQLI_PY}" / "finding.json").is_file())
+        self.assertFalse((self.assistant / "scope" / "desde-csv.scope.json").exists())   # no escribe en el assistant
+
+    def test_scope_json_del_assistant_manda_sobre_el_csv(self):
+        from runa import scope_h1
+        filas = scope_h1.leer_csv(
+            "identifier,asset_type,instruction,eligible_for_bounty,eligible_for_submission,max_severity\n"
+            "https://github.com/otro/repo,SOURCE_CODE,,true,true,critical\n")
+        base.guardar_programa(self.conexion, PROGRAMA, filas)
+        self.assertEqual(exportar.scope_para(self.conexion, PROGRAMA, self.assistant)["in_scope_source_code"],
+                         [URL_OBJETIVO])
+
     def test_programa_con_ruta_rara_es_error(self):
         for malo in ("../fuera", "a/b", "", "Mayus"):
             with self.assertRaises(exportar.ErrorExportar, msg=malo):

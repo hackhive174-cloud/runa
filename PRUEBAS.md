@@ -754,10 +754,12 @@ vercel descartados por la org: los 6 "FUERA DE ALCANCE" que hay son de better-au
 - **Revisiones grandes:** `--max-turns 80`. Si un repo tiene muchos "nuevo", conviene filtrar por
   severidad (crítica,alta primero) antes de apretar el botón; si se queda sin vueltas, el log dice
   `error_max_turns` y lo que ya aplicó queda.
-- **Programas de la 6d = scope del assistant, no los CSV de runa.db:** el export (Fase 5) exige
-  `scope\<P>.scope.json` del assistant (su regla dura). Un programa importado por CSV en la 6b que
-  no tenga ese archivo no aparece en "Generar reporte". ¿Conviene que runa genere ese scope.json
-  desde el CSV? Hoy no lo hace (sería escribir en el assistant).
+- **Programas de la 6d (resuelto):** "Generar reporte" y `runa exportar` ahora aceptan también
+  los programas importados por CSV en runa (ej. vercel).
+  - Si el assistant tiene `scope\<P>.scope.json`, manda ese archivo.
+  - Si no lo tiene, se usa el CSV guardado en runa.db, y solo entran los repos que **pagan**.
+  - runa no escribe nada en `scope\` del assistant.
+  - Prueba: Mis reportes → el Programa "vercel" aparece en la lista.
 - **INCOMPLETO casi siempre:** el report-builder exige evidencia reproducible y la de runa es código.
   Lo esperable es un borrador bien armado marcado INCOMPLETO hasta que agregues la PoC (request.txt /
   response.txt) en la carpeta del hallazgo y lo rehagas.
