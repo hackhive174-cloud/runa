@@ -22,6 +22,7 @@ REPO = "repo"            # SOURCE_CODE con owner/repo: se puede clonar
 ORG = "org"              # SOURCE_CODE con la org sola: se muestra aparte, no se clona
 NO_RUNA = "no-runa"      # URL, WILDCARD, OTHER...: no es código fuente
 SIN_FORMATO = "sin-formato"  # SOURCE_CODE que no es un link de GitHub reconocible
+ORG_EXTRA = "org-extra"  # (instrucciones_de) la org, para un repo que además está listado aparte
 
 # owner y repo de GitHub: letras, números, '.', '_' y '-'. Nada de '/', '\' ni '..'
 # (el nombre termina siendo una carpeta: repos/<owner>__<repo>).
@@ -142,19 +143,33 @@ def instrucciones_de(nombre_repo, scopes):
     """Lo que dice el scope sobre un repo escaneado, para que la IA descarte lo fuera de alcance.
 
     `nombre_repo` = carpeta escaneada ('ms' o 'vercel__ms'); `scopes` = {programa: [filas]}.
-    Devuelve [(programa, origen, texto)] con origen 'repo' (la fila del repo) u 'org' (la fila
-    github.com/<owner> del mismo dueño, que suele traer reglas generales). Solo instruction no vacías.
+    Devuelve [(programa, origen, texto)]:
+      REPO       el repo está listado como asset propio (texto = su instruction, puede ser "").
+      ORG_EXTRA  instruction de la org del mismo dueño, para un repo listado aparte: solo SUMA
+                 alcance (ej. config / GitHub Actions); sus exclusiones NO valen para este repo.
+                 (Caso Vercel: la org dice "bugs en el código: fuera", pero vercel/ms, eve, chat...
+                 están listados aparte con bounty, y ahí los bugs de código sí pagan.)
+      ORG        el repo NO está listado, pero su org sí: vale solo lo que dice la org.
     """
     nombre = (nombre_repo or "").split("@")[0].lower()
-    resultado, duenos = [], set()
+    resultado, listado_en = [], set()
     for programa, filas in scopes.items():
         for f in filas:
             if f["tipo"] == REPO and nombre in (f["repo"], f"{f['owner']}__{f['repo']}"):
-                duenos.add((programa, f["owner"]))
-                if f["instruction"]:
-                    resultado.append((programa, "repo", f["instruction"]))
+                listado_en.add((programa, f["owner"]))
+                resultado.append((programa, REPO, f["instruction"] or ""))
+    # Dueño del repo escaneado, si el nombre de carpeta lo trae (owner__repo, como clona el Run)
+    dueno_carpeta = nombre.split("__", 1)[0] if "__" in nombre else None
     for programa, filas in scopes.items():
         for f in filas:
-            if f["tipo"] == ORG and (programa, f["owner"]) in duenos and f["instruction"]:
-                resultado.append((programa, "org", f["instruction"]))
+            if f["tipo"] != ORG or not f["instruction"]:
+                continue
+            if (programa, f["owner"]) in listado_en:
+                # Repo listado APARTE: es un asset propio y sus bugs de código están en scope.
+                # La fila de la org solo SUMA lo suyo (ej. config / GitHub Actions); sus
+                # exclusiones son para los repos de la org que NO están listados.
+                resultado.append((programa, ORG_EXTRA, f["instruction"]))
+            elif f["owner"] == dueno_carpeta and not any(p == programa for p, _ in listado_en):
+                # Repo de la org que NO está listado: vale solo lo que dice la org
+                resultado.append((programa, ORG, f["instruction"]))
     return resultado

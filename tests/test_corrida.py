@@ -131,3 +131,31 @@ class TestCorrida(unittest.TestCase):
             conexion.close()
         self.assertEqual(len(guardados), 8)
         self.assertTrue(guardados[0]["origen_repo"].startswith("acme__demo@"))
+
+    def test_run_informa_progreso_y_resumen(self):
+        with mock.patch.object(escaneo, "correr_semgrep", return_value=cargar_salida()), \
+                mock.patch.object(reporte, "CARPETA_REPORTES", self.tmp / "reportes"):
+            t = self.correr(lambda ctx: corrida.correr(ctx, [("acme", "demo")], self.ruta_base,
+                                                       self.repos, self.url_base))
+        self.assertEqual(t.progreso, (1, 1, "terminado"))
+        log = t.texto_log()
+        self.assertIn("✓ acme/demo: 8 hallazgos, 8 nuevos (0 min", log)
+        self.assertNotIn("Receiving objects", log)        # git en silencio: sin ruido de progreso
+        self.assertIn("min", t.duracion())
+
+
+class TestLatido(unittest.TestCase):
+
+    def test_avisa_mientras_el_paso_largo_sigue(self):
+        def lento(ctx):
+            ctx.progreso(0, 3, "repo 1 de 3: acme/x")
+            with ctx.latido("Semgrep sobre x", cada=0.2):
+                time.sleep(0.7)
+        t = trabajos.Gestor().lanzar("lento", lento)
+        esperar_fin(t)
+        log = t.texto_log()
+        self.assertGreaterEqual(log.count("Semgrep sobre x: sigue trabajando"), 2)
+        self.assertEqual(t.progreso, (0, 3, "repo 1 de 3: acme/x"))
+        n = log.count("sigue trabajando")
+        time.sleep(0.5)                                   # terminado el paso, deja de latir
+        self.assertEqual(t.texto_log().count("sigue trabajando"), n)

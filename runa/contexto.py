@@ -8,6 +8,8 @@ con la suscripción del usuario, runa no llama a ninguna API.
 
 from pathlib import Path
 
+from runa import scope_h1
+
 # Líneas de código arriba y abajo del bug que se muestran a la IA
 LINEAS_ALREDEDOR = 20
 
@@ -55,9 +57,24 @@ def _seccion_alcance(hallazgos, alcance):
     lineas = []
     for repo in repos:
         for programa, origen, texto in (alcance or {}).get(repo, []):
-            de = "fila del repo" if origen == "repo" else "fila de la org entera"
-            sangrado = texto.replace("\n", "\n  > ")
-            lineas.append(f"- **{repo}** — programa `{programa}` ({de}):\n  > {sangrado}")
+            if origen == scope_h1.REPO:
+                lineas.append(f"- **{repo}** — programa `{programa}`: **asset propio, en scope** "
+                              "(los bugs del código de este repo valen).")
+                if texto:
+                    lineas.append("  Instruction del repo (sus exclusiones SÍ se aplican):\n  > "
+                                  + texto.replace("\n", "\n  > "))
+                else:
+                    lineas.append("  Sin instruction propia: no tiene exclusiones particulares.")
+            elif origen == scope_h1.ORG_EXTRA:
+                lineas.append(f"  Fila de la org entera (programa `{programa}`): este repo está listado APARTE, "
+                              "así que las exclusiones de la org (ej. 'bugs en el código') **NO** se aplican a él. "
+                              "De la org solo vale que suma alcance (ej. problemas de configuración / GitHub "
+                              "Actions en .github/workflows también se reportan):\n  > "
+                              + texto.replace("\n", "\n  > "))
+            else:
+                lineas.append(f"- **{repo}** — programa `{programa}`: **NO está listado como repo**; solo lo "
+                              "cubre la fila de la org entera, y vale SOLO lo que dice (lo demás, fuera de "
+                              "alcance):\n  > " + texto.replace("\n", "\n  > "))
     if not lineas:
         return ""
     return ("\n## Alcance según el scope de HackerOne\n\n"

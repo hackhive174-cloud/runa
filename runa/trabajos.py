@@ -12,6 +12,8 @@ las dos ven el mismo trabajo y no se pueden lanzar dos a la vez.
 import os
 import subprocess
 import threading
+import time
+from contextlib import contextmanager
 from datetime import datetime
 
 MAX_LINEAS = 5000   # el log guarda las últimas N líneas (un clone enorme no llena la memoria)
@@ -54,6 +56,30 @@ class Contexto:
     def abortar(self):
         """Corta el trabajo desde adentro (igual que apretar Cancelar)."""
         self._trabajo.cancelar()
+
+    def progreso(self, hechos, total, texto=""):
+        """Progreso general (ej. repo 2 de 18): la web lo muestra como barra."""
+        self._trabajo.progreso = (hechos, total, texto)
+
+    @contextmanager
+    def latido(self, texto, cada=60):
+        """Mientras corre un paso largo y mudo (Semgrep), escribe en el log cada `cada` segundos
+        "texto: sigue (N min)", para que se vea que no está trabado."""
+        fin = threading.Event()
+        inicio = time.monotonic()
+
+        def latir():
+            while not fin.wait(cada):
+                minutos = int((time.monotonic() - inicio) // 60)
+                self.log(f"  … {texto}: sigue trabajando ({minutos} min)")
+
+        hilo = threading.Thread(target=latir, name="runa-latido", daemon=True)
+        hilo.start()
+        try:
+            yield
+        finally:
+            fin.set()
+            hilo.join(5)
 
     def correr(self, comando, cwd=None, env=None, formatear=None):
         """Corre un comando mostrando su salida en el log, línea por línea. Devuelve el código.
@@ -99,6 +125,7 @@ class Trabajo:
         self.estado = ESPERANDO
         self.lineas = []
         self.resultado = None
+        self.progreso = None      # (hechos, total, texto) si el trabajo lo informa
         self.inicio = None
         self.fin = None
         self._funcion = funcion
@@ -121,6 +148,13 @@ class Trabajo:
     @property
     def activo(self):
         return self.estado in (ESPERANDO, CORRIENDO)
+
+    def duracion(self):
+        """'12 min 05 s' desde que arrancó (o hasta que terminó)."""
+        if not self.inicio:
+            return ""
+        segundos = int(((self.fin or datetime.now()) - self.inicio).total_seconds())
+        return f"{segundos // 60} min {segundos % 60:02d} s"
 
     def iniciar(self):
         self.estado, self.inicio = CORRIENDO, datetime.now()

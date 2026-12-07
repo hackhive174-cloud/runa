@@ -199,6 +199,12 @@ público del programa, sin datos personales; los tests lo usan).
 - Se guarda la columna **`instruction`** de cada repo, se muestra en la web y se le
   pasa a la IA en la revisión, para que descarte lo fuera de alcance (ej.:
   better-auth: solo core, no ejemplos ni docs).
+- **Repo listado vs. org:** si un repo está listado como asset propio, valen **solo** las
+  exclusiones de su propia `instruction` (sin instruction = todo bug de su código está en
+  scope). La `instruction` de la fila de la org del mismo dueño solo **suma** alcance (ej.
+  config / GitHub Actions) y **sus exclusiones no se le aplican**. Ejemplo Vercel: la org dice
+  "bugs en el código: fuera", pero vercel/ms, eve, chat… están listados con bounty propio. A
+  un repo de la org que **no** está listado le vale solo lo que dice la org.
 - Nombre del programa: sale del nombre del archivo (`scopes_for_<programa>_at_...`),
   **editable** en la web.
 - Varios CSV: se unen **sin duplicar repos**. Programa + scope + repos se guardan en

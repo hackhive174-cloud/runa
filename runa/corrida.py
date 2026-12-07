@@ -15,6 +15,7 @@ del repo al clonar, no se bajan submódulos, y GIT_LFS_SKIP_SMUDGE evita bajar b
 import os
 import re
 import shutil
+import time
 from pathlib import Path
 
 from runa import base, escaneo, hallazgos, reporte, trabajos
@@ -51,9 +52,9 @@ def clonar_o_actualizar(ctx, owner, repo, carpeta_repos=None, url_base=URL_GITHU
     entorno = _entorno_git()
     if (destino / ".git").is_dir():
         ctx.log(f"Actualizando {destino.name} (ya estaba clonado)...")
-        if ctx.correr(["git", "-C", str(destino), "fetch", "--depth", "1", "origin"], env=entorno) != 0:
+        if ctx.correr(["git", "-C", str(destino), "fetch", "--quiet", "--depth", "1", "origin"], env=entorno) != 0:
             raise ErrorCorrida(f"git fetch falló para {owner}/{repo}")
-        if ctx.correr(["git", "-C", str(destino), "reset", "--hard", "FETCH_HEAD"], env=entorno) != 0:
+        if ctx.correr(["git", "-C", str(destino), "reset", "--quiet", "--hard", "FETCH_HEAD"], env=entorno) != 0:
             raise ErrorCorrida(f"git reset falló para {owner}/{repo}")
     elif destino.exists():
         raise ErrorCorrida(f"{destino} existe pero no es un repo git: borrala o renombrala a mano.")
@@ -61,7 +62,7 @@ def clonar_o_actualizar(ctx, owner, repo, carpeta_repos=None, url_base=URL_GITHU
         ctx.log(f"Clonando {url} (--depth 1)...")
         destino.parent.mkdir(parents=True, exist_ok=True)
         try:
-            codigo = ctx.correr(["git", "clone", "--depth", "1", "--no-tags", url, str(destino)], env=entorno)
+            codigo = ctx.correr(["git", "clone", "--quiet", "--depth", "1", "--no-tags", url, str(destino)], env=entorno)
         except trabajos.Cancelado:
             # Clone a medias: se borra (la carpeta no existía antes, la creó este clone)
             shutil.rmtree(destino, ignore_errors=True)
@@ -75,7 +76,9 @@ def escanear_y_guardar(ctx, carpeta, ruta_base=None):
     """Lo mismo que `runa <carpeta>`: Semgrep -> runa.db -> reporte. Devuelve un resumen."""
     origen = escaneo.origen_de(carpeta)
     ctx.log(f"Semgrep sobre {origen} (puede tardar varios minutos en repos grandes)...")
-    salida = escaneo.correr_semgrep(carpeta, al_lanzar=ctx.registrar)
+    # Semgrep no escribe nada mientras trabaja: el latido avisa cada minuto que sigue vivo
+    with ctx.latido(f"Semgrep sobre {origen}"):
+        salida = escaneo.correr_semgrep(carpeta, al_lanzar=ctx.registrar)
     ctx.chequear()
     lista = hallazgos.hallazgos_de(salida, carpeta, origen)
     conexion = base.conectar(ruta_base)
@@ -92,10 +95,13 @@ def escanear_y_guardar(ctx, carpeta, ruta_base=None):
 def correr(ctx, repos, ruta_base=None, carpeta_repos=None, url_base=URL_GITHUB):
     """El trabajo del botón Run. `repos` = [(owner, repo), ...]. Devuelve {clave: resumen o error}."""
     resultados = {}
+    total = len(repos)
     for i, (owner, repo) in enumerate(repos, start=1):
         ctx.chequear()
         clave = f"{owner}/{repo}"
-        ctx.log(f"── [{i}/{len(repos)}] {clave}")
+        ctx.progreso(i - 1, total, f"repo {i} de {total}: {clave}")
+        ctx.log(f"── [{i}/{total}] {clave}")
+        inicio = time.monotonic()
         try:
             carpeta = clonar_o_actualizar(ctx, owner, repo, carpeta_repos, url_base)
             ctx.chequear()
@@ -103,6 +109,20 @@ def correr(ctx, repos, ruta_base=None, carpeta_repos=None, url_base=URL_GITHUB):
         except (ErrorCorrida, escaneo.ErrorEscaneo) as error:
             ctx.log(f"ERROR en {clave}: {error}")
             resultados[clave] = {"error": str(error)}
-    ok = sum(1 for r in resultados.values() if "error" not in r)
-    ctx.log(f"Terminado: {ok} de {len(repos)} repos escaneados.")
+        resultados[clave]["segundos"] = round(time.monotonic() - inicio)
+    ctx.progreso(total, total, "terminado")
+    ctx.log(resumen(resultados))
     return resultados
+
+
+def resumen(resultados):
+    """Texto final del Run: una línea por repo con hallazgos y tiempo (o el error)."""
+    ok = sum(1 for r in resultados.values() if "error" not in r)
+    lineas = [f"Terminado: {ok} de {len(resultados)} repos escaneados."]
+    for clave, r in resultados.items():
+        tiempo = f"{r.get('segundos', 0) // 60} min {r.get('segundos', 0) % 60:02d} s"
+        if "error" in r:
+            lineas.append(f"  ✗ {clave}: ERROR ({tiempo})")
+        else:
+            lineas.append(f"  ✓ {clave}: {r['hallazgos']} hallazgos, {r['nuevos']} nuevos ({tiempo})")
+    return "\n".join(lineas)

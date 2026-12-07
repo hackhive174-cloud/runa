@@ -273,6 +273,11 @@ def _panel_trabajo():
             boton = ui.button("Cancelar", icon="stop", color="red",
                               on_click=lambda: trabajos.GESTOR.actual and trabajos.GESTOR.actual.cancelar()) \
                 .props("flat").mark("trabajo-cancelar")
+        # Progreso general (Run: repo N de M). Solo se ve si el trabajo lo informa.
+        with ui.row().classes("w-full items-center gap-3") as fila_progreso:
+            barra = ui.linear_progress(value=0, show_value=False, size="10px").classes("flex-grow")
+            lbl_progreso = ui.label("").classes("text-sm").mark("trabajo-progreso")
+        fila_progreso.set_visibility(False)
         with ui.scroll_area().classes("w-full h-64 border rounded bg-gray-900"):
             log = ui.label("").classes(TEXTO_MONO + " text-green-200").mark("trabajo-log")
 
@@ -281,7 +286,14 @@ def _panel_trabajo():
         if t is None:
             boton.disable()
             return
-        lbl_estado.text = f"{t.nombre} — {t.estado}"
+        lbl_estado.text = f"{t.nombre} — {t.estado} · {t.duracion()}"
+        if t.progreso:
+            hechos, total, detalle = t.progreso
+            fila_progreso.set_visibility(True)
+            barra.value = hechos / total if total else 0
+            lbl_progreso.text = f"{hechos}/{total} · {detalle}"
+        else:
+            fila_progreso.set_visibility(False)
         texto = t.texto_log()
         if log.text != texto:
             log.text = texto

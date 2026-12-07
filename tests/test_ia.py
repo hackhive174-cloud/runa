@@ -171,12 +171,30 @@ class TestAlcance(unittest.TestCase):
 
     def test_instrucciones_de_repo_y_org(self):
         ba = scope_h1.instrucciones_de("better-auth__better-auth@abc", self.scopes)
-        self.assertEqual([(p, o) for p, o, _ in ba], [("vercel", "repo")])
+        self.assertEqual([(p, o) for p, o, _ in ba], [("vercel", scope_h1.REPO)])   # otro dueño: sin org
         self.assertIn("core library", ba[0][2])
-        ms = scope_h1.instrucciones_de("ms", self.scopes)   # sin instruction propia, pero la org vercel sí
-        self.assertEqual([(p, o) for p, o, _ in ms], [("vercel", "org")])
-        self.assertIn("vulnerable GitHub Action", ms[0][2])
+        # vercel/ms está listado APARTE: asset propio (sin instruction) + la org solo como extra
+        ms = scope_h1.instrucciones_de("vercel__ms", self.scopes)
+        self.assertEqual([(p, o, t[:10]) for p, o, t in ms][0], ("vercel", scope_h1.REPO, ""))
+        self.assertEqual(ms[1][1], scope_h1.ORG_EXTRA)
+        self.assertIn("vulnerable GitHub Action", ms[1][2])
+        self.assertEqual([o for _, o, _ in scope_h1.instrucciones_de("ms@4ff48ce", self.scopes)],
+                         [scope_h1.REPO, scope_h1.ORG_EXTRA])
+        # Un repo de vercel que NO está listado: solo lo cubre la org, y vale lo que dice
+        otro = scope_h1.instrucciones_de("vercel__hyper", self.scopes)
+        self.assertEqual([o for _, o, _ in otro], [scope_h1.ORG])
         self.assertEqual(scope_h1.instrucciones_de("otro", self.scopes), [])
+        self.assertEqual(scope_h1.instrucciones_de("acme__x", self.scopes), [])
+
+    def test_contexto_no_aplica_exclusiones_de_la_org_a_un_repo_listado(self):
+        h = {"id": "abc123", "categoria": "XSS", "archivo": "a.js", "linea": 1, "severidad": "media",
+             "estado": "nuevo", "regla": "r", "origen_repo": "vercel__ms@1", "fragmento": "x"}
+        texto = contexto.armar([h], alcance={"vercel__ms": scope_h1.instrucciones_de("vercel__ms", self.scopes)})
+        self.assertIn("asset propio, en scope", texto)
+        self.assertIn("**NO** se aplican", texto)
+        h2 = dict(h, origen_repo="vercel__hyper@1")
+        texto = contexto.armar([h2], alcance={"vercel__hyper": scope_h1.instrucciones_de("vercel__hyper", self.scopes)})
+        self.assertIn("NO está listado como repo", texto)
 
     def test_contexto_muestra_el_alcance_una_vez(self):
         h = {"id": "abc123", "categoria": "XSS", "archivo": "a.js", "linea": 1, "severidad": "media",

@@ -609,7 +609,8 @@ Al terminar de analizar, se borra lo que ya no querés ver en la base:
   - Con Estado = falso-positivo, borra solo esos.
   - Antes pide confirmación, dice cuántos son y avisa si hay confirmados (para que generes el reporte antes).
   - Si hay un trabajo corriendo, no deja borrar.
-- **Consola:** `.una.bat borrar [--repo R] [--estado E] [--severidad S]` solo dice cuántos borraría;
+- **Consola:** `.
+una.bat borrar [--repo R] [--estado E] [--severidad S]` solo dice cuántos borraría;
   con `--si` los borra.
 - **Qué NO se borra:** los programas/scope, los reportes HTML de `reportes\` y lo exportado al
   bug-bounty-assistant (`findings\`). No se puede deshacer.
@@ -617,6 +618,36 @@ Al terminar de analizar, se borra lo que ya no querés ver en la base:
 - [ ] Tests: `OK (skipped=1)`, 143 tests (nuevos: `test_borrar.py` y uno en `test_web.py`).
 - [ ] Web: filtrar Repo = omarchy → **Limpiar** → el diálogo dice "¿Borrar 65 hallazgo(s)...?" → Borrar →
       desaparecen y omarchy ya no está en el filtro de Repo.
+
+---
+
+## Extra — Scope de org vs. repo listado + progreso del Run
+
+**Scope (arreglo):** en el CSV de Vercel, la fila de la org `github.com/vercel` dice "bugs en el
+código: fuera de alcance". Pero vercel/ms, eve, chat, ai, next.js… están **listados aparte** con
+bounty: ahí los bugs de código **sí** pagan (HackerOne muestra reportes resueltos en eve y chat).
+Antes runa le pasaba la regla de la org a la IA para esos repos, y la IA podía descartarlos como
+"FUERA DE ALCANCE". Ahora `runa contexto` dice para cada repo:
+- **asset propio, en scope**, más su instruction si tiene (ej. better-auth: solo core library);
+- la fila de la org como **extra**, aclarando que sus exclusiones **NO** se aplican a ese repo;
+- si un repo de la org **no** está listado (ej. vercel__hyper): vale solo lo que dice la org.
+
+La skill `revisar-hallazgos` (Paso 0) sigue esa misma regla. En tu base no había hallazgos de
+vercel descartados por la org: los 6 "FUERA DE ALCANCE" que hay son de better-auth y están bien.
+
+**Progreso del Run:**
+- **Barra "N/M · repo N de M: owner/repo"** y tiempo transcurrido en "Trabajo en segundo plano".
+- **Latido:** cada minuto el log dice `… Semgrep sobre X: sigue trabajando (N min)`. Un repo
+  grande puede tardar 15 minutos o más, pero ya no parece trabado.
+- **git en silencio** (`--quiet`): no más cientos de líneas "Updating files: 89%".
+- **Resumen final:** una línea por repo, `✓ owner/repo: N hallazgos, M nuevos (X min)` o `✗ … ERROR`.
+
+- [ ] Tests: `OK (skipped=1)`, 146 tests.
+- [ ] `.una.bat contexto --repo vercel__ms` (después de un Run de ms) → "asset propio, en scope" y
+      "las exclusiones de la org … **NO** se aplican".
+- [ ] Run de 2 repos chicos (ms y async-sema) → barra 0/2 → 1/2 → 2/2, latido si tarda más de
+      un minuto, y el resumen al final.
+- [ ] Recomendado: correr de a 1–3 repos y revisar con IA cada uno antes de seguir.
 
 ---
 
@@ -702,6 +733,8 @@ Al terminar de analizar, se borra lo que ya no querés ver en la base:
   bugs del código van a su programa de disclosure, no al bounty. Los 9 "tag mutable" de ms los
   marcamos FP/revisado porque no son explotables por un atacante externo; eso no cambia, pero
   conviene tener esta instruction a mano en la 6c (la IA la va a leer).
+  **Corregido (ver "Extra — Scope de org vs. repo listado"):** antes runa le pasaba esta regla a
+  la IA también para vercel/ms, eve, chat… y la IA podía descartar bugs de código que sí pagan.
 - **Renombrar un programa ya guardado:** el nombre se edita antes de guardar. Si re-importás con
   otro nombre queda un programa nuevo y el viejo sigue (borralo con "Borrar programa de runa.db").
 - **Repos que "no pagan":** se pueden tildar igual (a veces sirve para practicar); la tabla los marca.
