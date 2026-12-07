@@ -272,6 +272,7 @@ small { color: #7a8396; font-weight: 400; }
 .estado-confirmado { background: #c62828; color: #fff; border-color: #c62828; }
 .estado-revisado { background: #e3f2fd; color: #1565c0; border-color: #90caf9; }
 .estado-falso-positivo { text-decoration: line-through; }
+.estado-no-paga { background: #fff3e0; color: #e65100; border-color: #ffcc80; }
 .estados { font-size: 13px; color: #5b6478; margin: -8px 0 18px; display: flex; gap: 8px;
            align-items: center; flex-wrap: wrap; }
 .estados .estado { margin-left: 0; }

@@ -48,7 +48,10 @@ entre las capas y con el asistente de HackerOne):
 - `severidad` — info / baja / media / alta / crítica
 - `categoria` — ej: inyección SQL, XSS, secretos hardcodeados, path traversal…
 - `fragmento` — las líneas de código relevantes
-- `estado` — nuevo / revisado / confirmado / falso-positivo
+- `estado` — nuevo / revisado / confirmado / no-paga / falso-positivo
+  - `confirmado`: real **y reportable** (lo único que exporta la Fase 5)
+  - `no-paga`: real, pero ningún programa lo paga (fuera de alcance, clase de bug excluida)
+  - `falso-positivo`: no es real
 - `nota_ia` — explicación de la revisión IA (se completa en la capa 3)
 - `origen_repo` — de qué repo/commit salió
 

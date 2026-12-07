@@ -489,11 +489,11 @@ def comando_reglas(argumentos):
     if not filas:
         print("  (no hay hallazgos en la base)")
         return 0
-    print(f"  {'%FP':>4}  {'total':>5}  {'revis.':>6}  {'reales':>6}  {'FP':>4}  {'silencio':<10}  regla")
-    print(f"  {'-' * 4}  {'-' * 5}  {'-' * 6}  {'-' * 6}  {'-' * 4}  {'-' * 10}  {'-' * 40}")
+    print(f"  {'%FP':>4}  {'total':>5}  {'revis.':>6}  {'reales':>6}  {'no-paga':>7}  {'FP':>4}  {'silencio':<10}  regla")
+    print(f"  {'-' * 4}  {'-' * 5}  {'-' * 6}  {'-' * 6}  {'-' * 7}  {'-' * 4}  {'-' * 10}  {'-' * 40}")
     for r in filas:
         pct = f"{r['pct_fp']}%" if r["pct_fp"] is not None else "-"
-        print(f"  {pct:>4}  {r['total']:>5}  {r['revisados']:>6}  {r['reales']:>6}  {r['fp']:>4}  "
+        print(f"  {pct:>4}  {r['total']:>5}  {r['revisados']:>6}  {r['reales']:>6}  {r['no_paga']:>7}  {r['fp']:>4}  "
               f"{r['silencio'] or '':<10}  {r['regla']}")
     print(f"\n  {len(filas)} regla(s). silencio: auto = {SILENCIO_MIN_REVISADOS}+ revisados y "
           f"{round(SILENCIO_MIN_FP * 100)}%+ FP · manual = runa reglas --silenciar · "

@@ -85,9 +85,10 @@ archivo) donde está el hallazgo. Guardo la clasificación y la pongo en **cada*
 **Paso 0 — ¿está dentro del alcance?** Si la instruction **que aplica a ese repo** (ver arriba:
 la del repo listado, o la de la org solo si el repo NO está listado aparte) deja afuera ese tipo
 de bug o esa parte del repo (ej.: "solo core library, no ejemplos ni docs", "fuera de scope:
-dependencias desactualizadas / buenas prácticas"), el hallazgo es `falso-positivo` **para este
-programa**, aunque el patrón sea real. Veredicto FALSO-POSITIVO, y en "Línea" va
-`FUERA DE ALCANCE:` con la regla citada.
+dependencias desactualizadas / buenas prácticas"), lo anoto y sigo con las reglas 2-4:
+- si el bug **es real** (pasa las reglas 2-4) → `no-paga`: veredicto NO-PAGA, y en "Línea" va
+  `FUERA DE ALCANCE:` con la regla citada. Es real, pero el programa no lo paga;
+- si **no es real** → `falso-positivo`, como cualquier otro.
 Nunca descarto un bug de código de un repo listado aparte por una exclusión de la fila de la org.
 
 **Regla 2 — Juzgar SOLO la línea marcada.** Miro la línea `>>` y su sentencia inmediata (la
@@ -185,12 +186,17 @@ Un archivo en `datos/revisiones/revision-AAAAMMDD-HHMM.json` (con la herramienta
 ]
 ```
 
-- `estado`: `confirmado` (REAL), `falso-positivo` (FALSO-POSITIVO) o `revisado` (DUDOSO).
+- `estado`, uno de cuatro:
+  - `confirmado` (REAL): real **y reportable**. Es lo único que exporta `runa exportar`.
+  - `no-paga` (NO-PAGA): real, pero ningún programa lo paga: fuera de alcance del scope, o una
+    clase de bug que el programa excluye (dependencias desactualizadas, buenas prácticas…).
+  - `falso-positivo` (FALSO-POSITIVO): no es real (falló la regla 2, 3 o 4).
+  - `revisado` (DUDOSO).
 - `severidad`: opcional; solo si cambia. Queda fija aunque se re-escanee.
 - `nota`: **formato fijo**, corto y en español, una cosa por renglón (`\n` en el JSON):
 
   ```
-  VEREDICTO: REAL | FALSO-POSITIVO | DUDOSO
+  VEREDICTO: REAL | NO-PAGA | FALSO-POSITIVO | DUDOSO
   Tipo de repo: servicio expuesto | librería | herramienta local / CLI (+ qué es, en 2-3 palabras)
   Línea: qué hace realmente esa línea (o FUERA DE ALCANCE: <regla del scope>)
   Atacante / Input / Ganancia: quién / de dónde viene el dato / qué gana

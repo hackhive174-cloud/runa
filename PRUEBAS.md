@@ -881,6 +881,30 @@ Se escanea el mismo objetivo con 6 nombres distintos. Así la regla del `cli.js`
 
 ---
 
+## Extra — Estado no-paga
+
+| estado | significa |
+|---|---|
+| `falso-positivo` | no es real |
+| `no-paga` (nuevo) | es real, pero ningún programa lo paga: fuera de alcance, o una clase de bug excluida (dependencias, buenas prácticas…) |
+| `confirmado` | real **y** reportable: lo único que exporta la Fase 5 |
+
+- **Skill:** el Paso 0 (scope) ya no descarta como falso-positivo. Si el bug es real pero queda
+  fuera de alcance → `no-paga`, con "VEREDICTO: NO-PAGA" y "Línea: FUERA DE ALCANCE: …". Si no es
+  real → `falso-positivo`, como siempre.
+- `runa reglas`: columna `no-paga`. "reales" = confirmado + no-paga. El % FP solo cuenta los falsos
+  positivos, así que una regla que encuentra bugs reales pero no pagos no se silencia.
+- Reporte HTML: etiqueta naranja `no-paga`. `--ocultar-fp` no lo oculta (es real).
+- Web: aparece en los filtros y en "Marcar" (sale de la misma lista `base.ESTADOS`).
+
+- [ ] Tests: `OK (skipped=1)`, 189 tests (5 nuevos en `test_no_paga.py`).
+- [ ] `.una.bat marcar <id> --estado no-paga --nota "NO-PAGA. FUERA DE ALCANCE: ..."` → `runa listar --estado no-paga` lo muestra.
+- [ ] `.una.bat exportar --programa <P>` no lo exporta (solo confirmados).
+- [ ] Re-revisar con IA un hallazgo real de una carpeta fuera de scope (ej. ejemplos/docs de
+      better-auth) → queda `no-paga`, no `falso-positivo`.
+
+---
+
 ## Dudas / pendientes anotados
 
 - **OneDrive:** el SPEC recomienda que runa viva fuera de OneDrive. Hoy está en
@@ -1003,3 +1027,7 @@ Se escanea el mismo objetivo con 6 nombres distintos. Así la regla del `cli.js`
   `audit` / confianza LOW. Con la regla pedida caen en la **secundaria**: en objetivo-vulnerable, las
   dos claves plantadas (`config.py:6` y `:14`, bugs reales) quedan fuera de la revisión IA por
   defecto. Decisión abierta: ¿excepción "secretos siempre en principal"?
+- **no-paga en la base actual:** hay 1 falso-positivo con "FUERA DE ALCANCE" (`b270172de86b`,
+  circlefin__malachite, `.github/dependabot.yml`). La IA lo descartó por alcance **sin** evaluar si
+  era real, así que no lo pasé a no-paga solo. Si querés, re-revisalo (`runa marcar b270 --estado
+  nuevo` + la skill) o marcalo a mano.

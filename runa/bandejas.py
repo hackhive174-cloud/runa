@@ -69,12 +69,14 @@ def mas_confiable(disparos):
 def estadisticas(conexion):
     """Por regla (check_id), sobre TODOS los repos de la base. Ordenado por % FP (mayor primero).
 
-    revisados = estado distinto de "nuevo"; reales = confirmado; fp = falso-positivo.
+    revisados = estado distinto de "nuevo"; reales = confirmado + no-paga (los dos son bugs reales;
+    no_paga dice cuántos de esos no se pagan); fp = falso-positivo.
     """
     filas = conexion.execute("""
         SELECT regla, COUNT(*) AS total,
                SUM(estado != 'nuevo') AS revisados,
-               SUM(estado = 'confirmado') AS reales,
+               SUM(estado IN ('confirmado', 'no-paga')) AS reales,
+               SUM(estado = 'no-paga') AS no_paga,
                SUM(estado = 'falso-positivo') AS fp
         FROM hallazgos GROUP BY regla""").fetchall()
     guardadas = _guardadas(conexion)
@@ -87,7 +89,7 @@ def estadisticas(conexion):
     # Reglas silenciadas a mano que hoy no tienen hallazgos: también se listan
     for regla, modo in guardadas.items():
         if regla not in {r["regla"] for r in resultado}:
-            resultado.append({"regla": regla, "total": 0, "revisados": 0, "reales": 0, "fp": 0,
+            resultado.append({"regla": regla, "total": 0, "revisados": 0, "reales": 0, "no_paga": 0, "fp": 0,
                               "pct_fp": None, "silencio": MANUAL if modo == "silenciada" else REACTIVADA})
     resultado.sort(key=lambda r: (r["pct_fp"] is None, -(r["pct_fp"] or 0), -r["revisados"], r["regla"]))
     return resultado

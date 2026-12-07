@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS hallazgos (
     severidad    TEXT NOT NULL,   -- info / baja / media / alta / crítica
     categoria    TEXT NOT NULL,
     fragmento    TEXT NOT NULL,
-    estado       TEXT NOT NULL DEFAULT 'nuevo',  -- nuevo / revisado / confirmado / falso-positivo
+    estado       TEXT NOT NULL DEFAULT 'nuevo',  -- nuevo / revisado / confirmado / no-paga / falso-positivo
     nota_ia      TEXT NOT NULL DEFAULT '',
     origen_repo  TEXT NOT NULL,
     -- Campos de apoyo (no son del protocolo, ayudan al reporte y a la IA)
@@ -87,7 +87,10 @@ CAMPOS_METADATA = ["subcategoria", "confianza", "probabilidad", "impacto"]
 SEVERIDADES = ["info", "baja", "media", "alta", "crítica"]
 
 # Estados posibles de un hallazgo (protocolo del SPEC). "nuevo" es el inicial.
-ESTADOS = ["nuevo", "revisado", "confirmado", "falso-positivo"]
+# - confirmado: real Y reportable (lo único que exporta `runa exportar`)
+# - no-paga:    real, pero ningún programa lo paga (fuera de alcance, clase de bug excluida)
+# - falso-positivo: no es real
+ESTADOS = ["nuevo", "revisado", "confirmado", "no-paga", "falso-positivo"]
 
 
 class ErrorMarcar(Exception):

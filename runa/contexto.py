@@ -78,8 +78,8 @@ def _seccion_alcance(hallazgos, alcance):
     if not lineas:
         return ""
     return ("\n## Alcance según el scope de HackerOne\n\n"
-            "Lo que el programa dice que está (o no) en scope. Un hallazgo fuera de este alcance "
-            "es **falso-positivo** para este programa (decilo en la nota).\n\n" + "\n".join(lineas) + "\n")
+            "Lo que el programa dice que está (o no) en scope. Un bug REAL fuera de este alcance "
+            "es **no-paga** (real, pero no se paga); si no es real, falso-positivo. Decilo en la nota.\n\n" + "\n".join(lineas) + "\n")
 
 
 def _linea_bandeja(h):

@@ -67,7 +67,8 @@ $env:PYTHONUTF8=1
 # Regenerar el reporte HTML desde la base y abrirlo (Fase 2/3)
 .\runa.bat reporte [--repo R] [--ocultar-fp] [--estado E,E] [--severidad S,S] [--no-abrir] [--salida x.html]
 
-# Triage (Fase 3): ver ids y marcar estado (nuevo / revisado / confirmado / falso-positivo)
+# Triage (Fase 3): ver ids y marcar estado (nuevo / revisado / confirmado / no-paga / falso-positivo)
+# confirmado = real Y reportable (lo único que se exporta) · no-paga = real pero no se paga · falso-positivo = no es real
 .\runa.bat listar [--repo R] [--estado E,E] [--severidad S,S]
 .\runa.bat marcar <id o comienzo del id> [<id>...] --estado falso-positivo [--severidad crítica] [--nota "..."]
 
