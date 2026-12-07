@@ -45,12 +45,35 @@ def _lenguaje(archivo):
             ".cs": "csharp", ".sh": "bash", ".yml": "yaml", ".yaml": "yaml"}.get(extension, "")
 
 
-def armar(hallazgos, alrededor=LINEAS_ALREDEDOR):
-    """Devuelve el Markdown con todos los hallazgos, listo para que lo lea la IA."""
+def _seccion_alcance(hallazgos, alcance):
+    """'Alcance según el scope': la instruction de HackerOne de cada repo (Fase 6c).
+
+    `alcance` = {nombre_repo: [(programa, origen, texto)]} (ver scope_h1.instrucciones_de).
+    Va una sola vez arriba, para no repetir textos largos en cada hallazgo.
+    """
+    repos = sorted({(h.get("origen_repo") or "").split("@")[0] for h in hallazgos})
+    lineas = []
+    for repo in repos:
+        for programa, origen, texto in (alcance or {}).get(repo, []):
+            de = "fila del repo" if origen == "repo" else "fila de la org entera"
+            sangrado = texto.replace("\n", "\n  > ")
+            lineas.append(f"- **{repo}** — programa `{programa}` ({de}):\n  > {sangrado}")
+    if not lineas:
+        return ""
+    return ("\n## Alcance según el scope de HackerOne\n\n"
+            "Lo que el programa dice que está (o no) en scope. Un hallazgo fuera de este alcance "
+            "es **falso-positivo** para este programa (decilo en la nota).\n\n" + "\n".join(lineas) + "\n")
+
+
+def armar(hallazgos, alrededor=LINEAS_ALREDEDOR, alcance=None):
+    """Devuelve el Markdown con todos los hallazgos, listo para que lo lea la IA.
+
+    `alcance` (opcional): instruction del scope por repo, ver _seccion_alcance.
+    """
     if not hallazgos:
         return "No hay hallazgos pendientes con esos filtros.\n"
 
-    partes = [f"# runa — {len(hallazgos)} hallazgo(s) para revisar\n"]
+    partes = [f"# runa — {len(hallazgos)} hallazgo(s) para revisar\n", _seccion_alcance(hallazgos, alcance)]
     for i, h in enumerate(hallazgos, start=1):
         codigo, aviso = codigo_alrededor(h, alrededor)
         otras = [r for r in (h.get("reglas") or "").split(", ") if r and r != h["regla"]]

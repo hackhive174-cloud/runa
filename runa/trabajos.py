@@ -51,9 +51,14 @@ class Contexto:
         if self.cancelado:
             _matar(proceso)
 
-    def correr(self, comando, cwd=None, env=None):
+    def abortar(self):
+        """Corta el trabajo desde adentro (igual que apretar Cancelar)."""
+        self._trabajo.cancelar()
+
+    def correr(self, comando, cwd=None, env=None, formatear=None):
         """Corre un comando mostrando su salida en el log, línea por línea. Devuelve el código.
 
+        `formatear(linea)`: opcional, convierte cada línea en el texto a mostrar (None = no mostrar).
         Si cancelan mientras corre, se mata el proceso (y sus hijos) y se lanza Cancelado.
         """
         self.chequear()
@@ -63,8 +68,14 @@ class Contexto:
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)) as proceso:
             self.registrar(proceso)
             for linea in proceso.stdout:
-                if linea.strip():
+                if not linea.strip():
+                    continue
+                if formatear is None:
                     self.log("  " + linea.rstrip())
+                else:
+                    texto = formatear(linea)
+                    if texto:
+                        self.log(texto)
             codigo = proceso.wait()
         self._trabajo._proceso = None
         self.chequear()

@@ -136,3 +136,25 @@ def resumen(filas):
         if f["tipo"] in (REPO, ORG) and not f["paga"]:
             cuenta["no paga"] = cuenta.get("no paga", 0) + 1
     return cuenta
+
+
+def instrucciones_de(nombre_repo, scopes):
+    """Lo que dice el scope sobre un repo escaneado, para que la IA descarte lo fuera de alcance.
+
+    `nombre_repo` = carpeta escaneada ('ms' o 'vercel__ms'); `scopes` = {programa: [filas]}.
+    Devuelve [(programa, origen, texto)] con origen 'repo' (la fila del repo) u 'org' (la fila
+    github.com/<owner> del mismo dueño, que suele traer reglas generales). Solo instruction no vacías.
+    """
+    nombre = (nombre_repo or "").split("@")[0].lower()
+    resultado, duenos = [], set()
+    for programa, filas in scopes.items():
+        for f in filas:
+            if f["tipo"] == REPO and nombre in (f["repo"], f"{f['owner']}__{f['repo']}"):
+                duenos.add((programa, f["owner"]))
+                if f["instruction"]:
+                    resultado.append((programa, "repo", f["instruction"]))
+    for programa, filas in scopes.items():
+        for f in filas:
+            if f["tipo"] == ORG and (programa, f["owner"]) in duenos and f["instruction"]:
+                resultado.append((programa, "org", f["instruction"]))
+    return resultado

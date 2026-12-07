@@ -17,7 +17,7 @@ from pathlib import Path
 
 from nicegui import app, ui
 
-from runa import base, contexto, corrida, panel, scope_h1, trabajos
+from runa import base, contexto, corrida, ia, panel, scope_h1, trabajos
 from runa.config import PUERTO_WEB
 
 # Rutas: las fija iniciar() (None = las de siempre: datos/runa.db y ../bug-bounty-assistant).
@@ -79,6 +79,12 @@ def _pestana_hallazgos():
         f_sev = ui.select(base.SEVERIDADES, multiple=True, value=[], label="Severidad") \
             .classes("w-72").props("use-chips").mark("filtro")
         ui.button("Recargar", icon="refresh", on_click=lambda: recargar(forzar=True)).props("flat")
+        # 6c: Revisar con IA (claude -p con la suscripción). Sin claude en el PATH: deshabilitado.
+        boton_ia = ui.button("Revisar con IA", icon="psychology",
+                             on_click=lambda: revisar_con_ia()).mark("revisar-ia")
+        if not ia.ruta_claude():
+            boton_ia.disable()
+            ui.label(f"Revisar con IA: {ia.MENSAJE_SIN_CLAUDE}").classes("text-xs text-red-700").mark("sin-claude")
     lbl_resumen = ui.label().classes("text-sm text-gray-600")
     ui.label("Programas: los CSV importados en Scope + Run y los scope del bug-bounty-assistant.") \
         .classes("text-xs text-gray-500")
@@ -134,6 +140,27 @@ def _pestana_hallazgos():
     tabla.on("rowClick", lambda e: mostrar(e.args[1]["id"]))
     with detalle:
         ui.label("Elegí un hallazgo de la tabla para ver el código y la nota IA.").classes("text-gray-500")
+
+    def revisar_con_ia():
+        """Lanza la skill revisar-hallazgos con claude -p sobre los 'nuevo' del filtro actual."""
+        repo = None if f_repo.value == "(todos)" else f_repo.value
+        severidades = list(f_sev.value or [])
+        pendientes = _leer(repo, ["nuevo"], severidades)
+        if not pendientes:
+            ui.notify("No hay hallazgos en estado 'nuevo' con ese repo/severidad.", type="warning")
+            return
+        carpetas = sorted({h["carpeta"] for h in pendientes if h.get("carpeta")})
+        nombre = f"Revisar con IA: {len(pendientes)} nuevo(s)" + (f" de {repo}" if repo else "")
+        ruta_base = _RUTA_BASE
+        try:
+            trabajos.GESTOR.lanzar(nombre, lambda ctx: ia.revisar(ctx, repo, severidades, carpetas, ruta_base))
+        except trabajos.Ocupado as error:
+            ui.notify(str(error), type="warning")
+            return
+        ui.notify(f"{nombre} arrancó. El log está abajo; la tabla se actualiza sola.")
+
+    with ui.expansion("Trabajo en segundo plano (Run / IA)", value=True).classes("w-full mt-2"):
+        _panel_trabajo()
 
     recargar(forzar=True)
     # Si alguien marca desde la consola (o la skill de IA), la tabla se entera sola

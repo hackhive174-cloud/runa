@@ -17,7 +17,7 @@ import json
 import sys
 import webbrowser
 
-from runa import base, contexto, escaneo, exportar, hallazgos, reporte
+from runa import base, contexto, escaneo, exportar, hallazgos, reporte, scope_h1
 
 SUBCOMANDOS = ("listar", "marcar", "reporte", "contexto", "aplicar", "exportar", "web")
 
@@ -208,9 +208,16 @@ def comando_contexto(argumentos):
             filas = [f for f in base.listar(conexion) if f["id"] == id_completo]
         else:
             filas = base.listar(conexion, args.repo, estados, severidades)
+        # Alcance de cada repo según los CSV de HackerOne importados (Fase 6c)
+        scopes = base.scopes_por_programa(conexion)
     finally:
         conexion.close()
-    print(contexto.armar(filas, args.alrededor))
+    alcance = {}
+    for h in filas:
+        repo = (h.get("origen_repo") or "").split("@")[0]
+        if repo not in alcance:
+            alcance[repo] = scope_h1.instrucciones_de(repo, scopes)
+    print(contexto.armar(filas, args.alrededor, alcance))
     return 0
 
 

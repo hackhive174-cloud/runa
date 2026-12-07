@@ -42,9 +42,16 @@ archivo real (las líneas del bug marcadas con `>>`), y la ruta completa del arc
   un helper, si hay un middleware de seguridad), **leo el archivo o busco en el repo**
   con mis herramientas (Read / Grep) usando la ruta que da `contexto`.
 - Si aparece `AVISO: sin ruta del repo`, le pido al usuario que re-escanee esa carpeta.
+- Si arriba aparece **"Alcance según el scope de HackerOne"**, es la `instruction` del programa
+  para ese repo (y la de la org entera del mismo dueño). La leo **antes** de razonar.
 
 ### 3. Razonar cada hallazgo
-Para cada uno me pregunto, en este orden:
+**Paso 0: ¿está dentro del alcance?** Si la instruction del scope deja afuera ese tipo de bug o
+esa parte del repo (ej.: "solo core library, no ejemplos ni docs", "fuera de scope: dependencias
+desactualizadas / buenas prácticas"), el hallazgo es `falso-positivo` **para este programa**,
+aunque el patrón sea real. La nota empieza con `FUERA DE ALCANCE:` y cita la regla del scope.
+
+Después, para cada uno me pregunto, en este orden:
 1. **¿Llega dato controlado por un atacante?** (parámetro HTTP, header, cookie, body,
    archivo subido, mensaje de cola…). Sigo la variable hacia atrás hasta su origen.
 2. **¿Llega sin protección al lugar peligroso?** (consulta SQL, HTML, shell, ruta de
@@ -110,3 +117,16 @@ runa reporte --repo <nombre> --ocultar-fp
 `aplicar` valida cada decisión (id, estado y severidad válidos) y avisa los errores sin
 frenar las demás. Al final le muestro al usuario una tabla corta: id · dónde · veredicto ·
 severidad, y cuántos quedaron confirmados / falsos positivos / dudosos.
+
+## Modo no interactivo (lanzado desde la web con `claude -p`)
+El botón **"Revisar con IA"** de la web me corre con `claude -p "/revisar-hallazgos ..."`, en
+modo `dontAsk` y con permisos mínimos: solo puedo correr `./.venv/Scripts/python.exe -X utf8 -m
+runa listar|contexto|aplicar|marcar|reporte ...`, leer archivos y escribir en `datos/revisiones/`.
+Todo lo demás se niega solo. Entonces:
+- **No pregunto nada** (no hay nadie): si algo no alcanza, `revisado` + qué falta en la nota.
+  Si aparece `AVISO: sin ruta del repo`, lo marco `revisado` y la nota pide re-escanear.
+- Uso **siempre** la forma Bash de arriba (no `runa.bat`) y un comando por llamada (sin `&&` ni `|`).
+- Al regenerar el reporte agrego `--no-abrir` (no hay navegador que abrir).
+- El nombre del JSON lleva la fecha y hora; si no puedo correr `date`, uso la fecha del contexto.
+- Respeto los filtros que vienen en el pedido (`--repo`, `--severidad`, `--base`).
+- Termino con el resumen corto (confirmados / falsos positivos / dudosos): queda en el log de la web.

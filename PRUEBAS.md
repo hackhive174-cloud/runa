@@ -477,6 +477,67 @@ Pestaña **Scope + Run** → subir `ejemplos\scopes_vercel.csv`.
 
 ---
 
+## Fase 6c — Botón "Revisar con IA" (claude -p con la suscripción, NUNCA API)
+
+Botón **Revisar con IA** en la pestaña Hallazgos: revisa los hallazgos en estado **nuevo** del
+filtro actual (Repo y Severidad) corriendo la skill `revisar-hallazgos` con Claude Code en modo
+no interactivo. Log en vivo y Cancelar en "Trabajo en segundo plano" (abajo de la tabla, y también
+en Scope + Run). La tabla se actualiza sola a medida que la IA aplica sus decisiones.
+
+Cómo se lanza (flags verificadas en la doc oficial de Claude Code y en `claude --help` 2.1.223):
+```
+claude.exe -p "/revisar-hallazgos solo el repo X ... MODO NO INTERACTIVO ..."
+  --permission-mode dontAsk --output-format stream-json --verbose --max-turns 80
+  --no-session-persistence [--add-dir <carpetas escaneadas fuera de runa>]
+  --disallowedTools WebFetch WebSearch
+  --allowedTools "Bash(./.venv/Scripts/python.exe -X utf8 -m runa listar *)" (y contexto,
+                 aplicar, marcar, reporte) "Edit(./datos/revisiones/**)"
+```
+- **Suscripción, no API:** se sacan del entorno `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`,
+  `ANTHROPIC_BASE_URL`, `ANTHROPIC_PROFILE` y `CLAUDE_CODE_USE_BEDROCK/VERTEX/FOUNDRY` (la doc dice
+  que en `-p` la API key se usa SIEMPRE que exista). Antes de lanzar se exige
+  `claude auth status` → `authMethod: claude.ai`. Si el evento `init` dice que usa una clave API,
+  se corta. Nunca `--dangerously-skip-permissions`.
+- Sin `claude` en el PATH → botón deshabilitado con "corré la skill desde VS Code".
+- Se usa `claude.exe` directo (no el `claude.cmd` de npm, que pasaría por cmd.exe).
+- **Alcance:** `runa contexto` ahora muestra arriba "Alcance según el scope de HackerOne" (la
+  instruction del repo y la de la org del mismo dueño, de los CSV importados). La skill lo lee
+  primero y marca `falso-positivo` con `FUERA DE ALCANCE:` lo que el programa excluye. Esto también
+  vale cuando corrés `/revisar-hallazgos` desde VS Code.
+
+Prueba real hecha (con tu suscripción, modelo haiku, sin tocar hallazgos): `runa listar` permitido,
+Write en `datos/revisiones/` permitido, Write en la raíz **negado** (dontAsk), `git status`
+permitido (es de solo lectura: la doc dice que esos corren en cualquier modo), `apiKeySource: none`.
+Y `/revisar-hallazgos` se carga desde `-p` y respeta el filtro de repo.
+
+### 1. Tests automáticos
+```powershell
+.\.venv\Scripts\python.exe -X utf8 -m unittest discover -s tests -t . -v
+```
+- [ ] `OK (skipped=1)` — 126 tests. Nuevos: `test_ia.py` (permisos del comando, variables de API
+      fuera, auth que no es suscripción, eventos stream-json, "claude" falso que termina bien y
+      otro que arranca con clave API y se corta, alcance en contexto) y 2 en `test_web.py`.
+
+### 2. Botón deshabilitado sin claude
+- [ ] (Opcional) Abrir la web desde una consola sin `claude` en el PATH → botón gris y el texto
+      "Revisar con IA: corré la skill desde VS Code".
+
+### 3. Revisión real (usa tu suscripción)
+Escaneá algo con hallazgos nuevos (ej. Run de `vercel/ms` en la 6b, o `.\runa.bat marcar <id> --estado nuevo`).
+```powershell
+.\runa.bat web
+```
+- [ ] Hallazgos → Repo = el repo → **Revisar con IA** → el log muestra `Autenticación: claude.ai
+      (suscripción) ✓`, `IA iniciada (modelo ..., sin clave API)`, los comandos `→ Bash: ... runa
+      contexto ...`, `→ Write: ...datos\revisiones\revision-....json` y `runa aplicar`.
+- [ ] Al terminar: `Claude terminó (success): N vueltas` y la tabla muestra los estados nuevos con nota IA.
+- [ ] Si el repo tiene instruction en el scope (ej. better-auth), la nota de lo excluido empieza
+      con `FUERA DE ALCANCE:`.
+- [ ] **Cancelar** a mitad → estado "cancelado"; lo ya aplicado queda, lo demás sigue en "nuevo".
+- [ ] Con la revisión andando, Run en Scope + Run → "Ya hay un trabajo corriendo".
+
+---
+
 ## Dudas / pendientes anotados
 
 - **OneDrive:** el SPEC recomienda que runa viva fuera de OneDrive. Hoy está en
@@ -564,3 +625,17 @@ Pestaña **Scope + Run** → subir `ejemplos\scopes_vercel.csv`.
 - **Repos que "no pagan":** se pueden tildar igual (a veces sirve para practicar); la tabla los marca.
 - **Orgs enteras:** runa no lista los repos de una org (eso sería pedirle a la API de GitHub). Si
   querés uno, agregalo a mano: hoy no hay campo para eso (¿hace falta?).
+- **Más archivos que desaparecieron (6c):** además de `reportes\`, faltaba
+  `datos\revisiones\revision-20261207-0742.json` (la revisión de ms de esta mañana). Sus decisiones
+  NO se perdieron (ya estaban aplicadas en `runa.db`). Volví a probar con archivos testigo y la suite
+  completa: ningún test ni comando de runa borra ahí, y en las dos corridas reales de `claude -p` no
+  hubo ningún borrado. Las dos carpetas están fuera de git y dentro de OneDrive. Sospecha: OneDrive
+  (o una limpieza externa). Recomendación del SPEC pendiente: mover runa fuera de OneDrive.
+- **Costo de la revisión IA:** usa la cuota de tu suscripción (no se cobra por token). El log no
+  muestra `total_cost_usd` a propósito: en suscripción es una estimación, no un cobro.
+- **`git status` y otros comandos de solo lectura** corren aunque no estén en `--allowedTools`
+  (Claude Code los permite en todos los modos). No escriben nada; queda anotado por si se quiere
+  cerrar más con `--disallowedTools "Bash(git *)"`.
+- **Revisiones grandes:** `--max-turns 80`. Si un repo tiene muchos "nuevo", conviene filtrar por
+  severidad (crítica,alta primero) antes de apretar el botón; si se queda sin vueltas, el log dice
+  `error_max_turns` y lo que ya aplicó queda.

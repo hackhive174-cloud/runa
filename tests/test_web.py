@@ -128,3 +128,30 @@ class TestWeb(ConAssistantTemporal, unittest.IsolatedAsyncioTestCase):
             self.assertEqual([p["nombre"] for p in base.listar_programas(conexion)], ["vercel-bbp"])
         finally:
             conexion.close()
+
+    async def test_boton_ia_deshabilitado_sin_claude(self):
+        from runa import ia
+        with mock.patch.object(ia, "ruta_claude", return_value=None):
+            async with user_simulation(self.web.raiz) as user:
+                await user.open("/")
+                await user.should_see("Revisar con IA: corré la skill desde VS Code")
+                self.assertFalse(user.find(marker="revisar-ia").elements.pop().enabled)
+
+    async def test_boton_ia_lanza_la_revision_con_el_filtro(self):
+        from runa import ia, trabajos
+        llamadas = []
+        def falso(ctx, repo, severidades, carpetas, ruta_base):
+            llamadas.append((repo, severidades, carpetas, ruta_base))
+            ctx.log("revisión falsa")
+        with mock.patch.object(ia, "ruta_claude", return_value="claude.exe"), \
+                mock.patch.object(ia, "revisar", falso):
+            async with user_simulation(self.web.raiz) as user:
+                await user.open("/")
+                await user.should_not_see(marker="sin-claude")
+                user.find(marker="revisar-ia").click()
+                trabajos.GESTOR.actual.esperar(10)
+                await user.should_see("Revisar con IA: 8 nuevo(s) arrancó")
+        repo, severidades, carpetas, ruta_base = llamadas[0]
+        self.assertEqual((repo, severidades, ruta_base), (None, [], self.ruta_base))
+        self.assertEqual(len(carpetas), 1)                    # la carpeta del objetivo
+        self.assertEqual(trabajos.GESTOR.actual.estado, trabajos.TERMINADO)

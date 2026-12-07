@@ -92,7 +92,10 @@ scope; `exportar()` la reusa la web) · `panel.py` (lógica de la web: filtros, 
 reportes; pura) · `web.py` (NiceGUI, solo dibuja; `raiz()` es la página) · `scope_h1.py` (CSV de
 scope de HackerOne, pura) · `trabajos.py` (un trabajo a la vez en segundo plano, log + Cancelar que
 mata el proceso; `GESTOR` único) · `corrida.py` (botón Run: clonar/actualizar + escanear) ·
-`__main__.py` (CLI). Tablas de `runa.db`: `hallazgos`, `programas`, `scope`.
+`ia.py` (botón "Revisar con IA": `claude -p "/revisar-hallazgos ..."` con `--permission-mode dontAsk`,
+`--allowedTools` solo de runa + `Edit(./datos/revisiones/**)`, sin variables de API, exige
+`claude auth status` = claude.ai; flags verificadas en la doc oficial, ver PRUEBAS.md 6c) ·
+`__main__.py` (CLI). `runa contexto` muestra el "Alcance según el scope" (instruction del CSV). Tablas de `runa.db`: `hallazgos`, `programas`, `scope`.
 Ejemplo real de CSV: `ejemplos/scopes_vercel.csv` (lo usan los tests).
 Skill de la capa IA: `.claude/skills/revisar-hallazgos/SKILL.md`. La IA escribe en la base
 **solo vía `runa aplicar` / `runa marcar`** (validan id, estado y severidad), nunca SQL a mano.
