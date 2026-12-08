@@ -216,9 +216,20 @@ público del programa, sin datos personales; los tests lo usan).
 
 - Leerlo con el módulo **`csv`** de Python (no con `split`): hay campos entre
   comillas con saltos de línea adentro.
-- runa solo usa filas con `asset_type == SOURCE_CODE`.
+- runa usa filas con `asset_type` **`SOURCE_CODE` u `OTHER`** que tengan una URL de GitHub.
+  Netflix (`ejemplos/scopes_netflix.csv`) pone repos como `OTHER` (Zuul, Spectator).
+- La URL `github.com/<owner>/<repo>` se busca **primero en `identifier`** y, si no está, **adentro
+  de `instruction`** (Netflix: identifier "Open Source - Atlas", instruction
+  "## https://github.com/Netflix/atlas"). Si la instruction trae varias, vale la primera. En una
+  fila `OTHER` solo cuenta un repo, nunca una org sola. La web muestra de dónde salió la URL
+  (columna **"URL en"**: identifier / instruction / org).
 - Solo cuentan las filas con `eligible_for_bounty == true` **y**
   `eligible_for_submission == true`. Las demás se muestran marcadas como **"no paga"**.
+- Si la `instruction` **declara la fila fuera de scope** → **"no paga"**, aunque el CSV diga true.
+  Cuenta una línea que dice solo eso, sin adornos de Markdown: `**Out of Scope**`,
+  `**As of Feb 2026: out of scope**`. **No** cuenta `Out of scope:` como título de una lista de
+  exclusiones (org de Vercel) ni una frase con exclusiones parciales ("out of scope for example
+  code", better-auth; "anything outside code/crates is out of scope", malachite): esas filas pagan.
 - `github.com/<owner>/<repo>` → repo clonable. El esquema es opcional (`https://`, `http://`,
   `www.`), igual que `.git` y la `/` final (Twilio los escribe sin esquema).
 - `github.com/<owner>` (organización entera) → **NO se clona entera**. Se muestra aparte, con su
@@ -229,7 +240,7 @@ público del programa, sin datos personales; los tests lo usan).
   listado aparte).
 - `eligible_for_bounty` o `eligible_for_submission` en false → **"no paga"**: se muestra abajo en
   la tabla, nunca tildado, y el Run pide confirmación si lo tildás.
-- Filas `URL` / `WILDCARD` / `OTHER` → se muestran como **"no es para runa"**.
+- Filas `URL` / `WILDCARD` (y `OTHER` sin repo de GitHub) → se muestran como **"no es para runa"**.
 - Se guarda la columna **`instruction`** de cada repo, se muestra en la web y se le
   pasa a la IA en la revisión, para que descarte lo fuera de alcance (ej.:
   better-auth: solo core, no ejemplos ni docs).

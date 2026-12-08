@@ -345,6 +345,7 @@ COLUMNAS_REPOS = [
     {"name": "programas", "label": "Programa", "field": "programas", "sortable": True, "align": "left"},
     {"name": "paga", "label": "Paga", "field": "paga", "sortable": True, "align": "left"},
     {"name": "clonado", "label": "Clonado", "field": "clonado", "align": "left"},
+    {"name": "url_origen", "label": "URL en", "field": "url_origen", "align": "left"},
     {"name": "instruction", "label": "Instruction (alcance)", "field": "instruction", "align": "left",
      "style": "white-space: normal; max-width: 420px", "headerStyle": "max-width: 420px"},
 ]
@@ -353,6 +354,7 @@ COLUMNAS_SCOPE = [
     {"name": "identifier", "label": "Asset", "field": "identifier", "align": "left"},
     {"name": "asset_type", "label": "Tipo HackerOne", "field": "asset_type", "align": "left"},
     {"name": "tipo", "label": "Para runa", "field": "tipo", "align": "left"},
+    {"name": "url_origen", "label": "URL en", "field": "url_origen", "align": "left"},
     {"name": "paga", "label": "Paga", "field": "paga", "align": "left"},
     {"name": "instruction", "label": "Instruction", "field": "instruction", "align": "left",
      "style": "white-space: normal; max-width: 480px"},

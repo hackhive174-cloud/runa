@@ -63,6 +63,7 @@ CREATE TABLE IF NOT EXISTS scope (
     paga         INTEGER NOT NULL,   -- 1 = eligible_for_bounty y eligible_for_submission
     instruction  TEXT NOT NULL DEFAULT '',
     max_severity TEXT NOT NULL DEFAULT '',
+    url_origen   TEXT NOT NULL DEFAULT '',  -- de dónde salió la URL: identifier / instruction / org
     PRIMARY KEY (programa, identifier)
 );
 """
@@ -124,6 +125,11 @@ def _migrar(conexion):
             conexion.execute(f"ALTER TABLE hallazgos ADD COLUMN {columna} {tipo}")
     # Bases viejas: la severidad que tienen es la de Semgrep
     conexion.execute("UPDATE hallazgos SET severidad_semgrep = severidad WHERE severidad_semgrep IS NULL")
+    # Scope importado antes de leer URLs en instruction: todas salían del identifier
+    if "url_origen" not in {fila["name"] for fila in conexion.execute("PRAGMA table_info(scope)")}:
+        conexion.execute("ALTER TABLE scope ADD COLUMN url_origen TEXT NOT NULL DEFAULT ''")
+        conexion.execute("UPDATE scope SET url_origen = 'identifier' WHERE tipo IN ('repo', 'org')")
+        conexion.execute("UPDATE scope SET url_origen = 'org' WHERE tipo = 'repo-de-org'")
     conexion.commit()
 
 
@@ -179,9 +185,9 @@ def guardar_programa(conexion, programa, filas, archivo=""):
     for f in filas:
         conexion.execute(
             "INSERT OR REPLACE INTO scope (programa, identifier, asset_type, tipo, owner, repo, paga, "
-            "instruction, max_severity) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "instruction, max_severity, url_origen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (programa, f["identifier"], f["asset_type"], f["tipo"], f["owner"], f["repo"],
-             1 if f["paga"] else 0, f["instruction"], f["max_severity"]))
+             1 if f["paga"] else 0, f["instruction"], f["max_severity"], f.get("url_origen", "")))
     conexion.commit()
 
 
@@ -219,9 +225,9 @@ def agregar_repos_de_org(conexion, programa, org, repos):
                 continue
             conexion.execute(
                 "INSERT OR IGNORE INTO scope (programa, identifier, asset_type, tipo, owner, repo, paga, "
-                "instruction, max_severity) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "instruction, max_severity, url_origen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (programa, f["identifier"], f["asset_type"], f["tipo"], f["owner"], f["repo"],
-                 1 if f["paga"] else 0, f["instruction"], f["max_severity"]))
+                 1 if f["paga"] else 0, f["instruction"], f["max_severity"], f["url_origen"]))
             ya.add((f["owner"], f["repo"]))
             agregados += 1
     return agregados

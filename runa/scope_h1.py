@@ -6,13 +6,17 @@ eligible_for_submission, max_severity, ... (ejemplo real: ejemplos/scopes_vercel
 
 Reglas (SPEC.md, "Reglas del CSV de scope de HackerOne"):
 - Se lee con el módulo csv: hay campos entre comillas con saltos de línea.
-- runa solo usa asset_type == SOURCE_CODE.
-- Paga solo si eligible_for_bounty == true Y eligible_for_submission == true.
+- runa usa filas SOURCE_CODE y OTHER (Netflix pone repos como OTHER).
+- La URL de GitHub se busca primero en identifier y, si no está, adentro de instruction
+  (Netflix: identifier "Open Source - Atlas", instruction "## https://github.com/Netflix/atlas").
+  En una fila OTHER solo cuenta un repo (owner/repo), nunca una org sola.
+- Paga solo si eligible_for_bounty == true Y eligible_for_submission == true, y la instruction
+  no declara la fila fuera de scope (una línea que dice solo "out of scope", ver _declara_fuera).
 - github.com/<owner>/<repo> -> repo clonable.  github.com/<owner> -> org (NO se clona entera).
   Con o sin https:// o www., con o sin ".git" y "/" final (Twilio lo escribe sin esquema).
 - Una org se puede "expandir" (runa/github_org.py): los repos que elegís se guardan como
   REPO_DE_ORG, heredan programa y "paga" de la org, y para el alcance vale lo que dice la org.
-- URL / WILDCARD / OTHER (y cualquier otro tipo) -> "no es para runa".
+- URL / WILDCARD / OTHER sin repo de GitHub (y cualquier otro tipo) -> "no es para runa".
 """
 
 import csv
@@ -23,10 +27,18 @@ from pathlib import Path
 # Tipos de fila, como los muestra la web
 REPO = "repo"            # SOURCE_CODE con owner/repo: se puede clonar
 ORG = "org"              # SOURCE_CODE con la org sola: se muestra aparte, no se clona
-NO_RUNA = "no-runa"      # URL, WILDCARD, OTHER...: no es código fuente
+NO_RUNA = "no-runa"      # URL, WILDCARD, OTHER sin repo...: no es código fuente
 SIN_FORMATO = "sin-formato"  # SOURCE_CODE que no es un link de GitHub reconocible
 ORG_EXTRA = "org-extra"  # (instrucciones_de) la org, para un repo que además está listado aparte
 REPO_DE_ORG = "repo-de-org"  # repo elegido al expandir una org: se clona, pero NO es un asset listado
+
+# De dónde salió la URL del repo / org (columna url_origen)
+EN_IDENTIFIER = "identifier"
+EN_INSTRUCTION = "instruction"
+DE_ORG = "org"                 # repo-de-org: lo elegiste al expandir la org
+
+# Tipos de asset de HackerOne donde runa busca repos
+TIPOS_ASSET_CODIGO = ("SOURCE_CODE", "OTHER")
 
 # Tipos que se pueden clonar y escanear (tabla "Repos para escanear")
 CLONABLES = (REPO, REPO_DE_ORG)
@@ -37,6 +49,14 @@ _NOMBRE_GH = r"[A-Za-z0-9_.-]+"
 _PREFIJO_GH = r"^(?:https?://)?(?:www\.)?github\.com/"        # el esquema es opcional
 _URL_REPO = re.compile(rf"{_PREFIJO_GH}({_NOMBRE_GH})/({_NOMBRE_GH}?)(?:\.git)?/?$", re.I)
 _URL_ORG = re.compile(rf"{_PREFIJO_GH}({_NOMBRE_GH})/?$", re.I)
+# Un repo ADENTRO de un texto (instruction): no anclado, puede seguir "/tree/main", ")" o ".".
+# El (?<!...) evita agarrar "notgithub.com" o la mitad de otra URL.
+_URL_REPO_EN_TEXTO = re.compile(
+    rf"(?<![\w.-])(?:https?://)?(?:www\.)?github\.com/({_NOMBRE_GH})/({_NOMBRE_GH})", re.I)
+# Línea que declara la fila entera fuera de scope: "**Out of Scope**", "As of Feb 2026: out of scope".
+# NO cuenta "Out of scope:" (título de una lista de exclusiones, Vercel) ni una frase que
+# menciona exclusiones parciales ("... out of scope for example code", better-auth).
+_LINEA_FUERA = re.compile(r"^(?:[^:]*:\s*)?out[ -]of[ -]scope$", re.I)
 
 
 class ErrorCSV(Exception):
@@ -63,32 +83,66 @@ def _nombre_valido(nombre):
     return nombre not in (".", "..") and not nombre.startswith(".")
 
 
+def _declara_fuera(instruction):
+    """True si alguna línea de la instruction dice SOLO que la fila está fuera de scope.
+
+    Se le sacan los adornos de Markdown (*, #, _) y el punto final antes de comparar.
+    """
+    for linea in (instruction or "").splitlines():
+        limpia = linea.strip().strip("*#_ \t").rstrip(".").strip("*_ ")
+        if _LINEA_FUERA.match(limpia):
+            return True
+    return False
+
+
+def _repo_en_texto(texto):
+    """Primer github.com/<owner>/<repo> válido adentro de un texto -> (owner, repo) o None."""
+    for m in _URL_REPO_EN_TEXTO.finditer(texto or ""):
+        owner, repo = m.group(1), m.group(2).rstrip(".")   # "…/atlas." al final de una frase
+        if repo.lower().endswith(".git"):
+            repo = repo[:-4]
+        if repo and _nombre_valido(owner) and _nombre_valido(repo):
+            return owner.lower(), repo.lower()
+    return None
+
+
 def clasificar(fila):
     """Una fila del CSV -> dict con lo que runa necesita.
 
-    {identifier, asset_type, instruction, paga, tipo, owner, repo, max_severity}
+    {identifier, asset_type, instruction, paga, tipo, owner, repo, max_severity, url_origen}
+    url_origen = de dónde salió la URL de GitHub: "identifier", "instruction" o "" (sin URL).
     """
     identificador = (fila.get("identifier") or "").strip()
     tipo_asset = (fila.get("asset_type") or "").strip().upper()
+    instruction = (fila.get("instruction") or "").strip()
     resultado = {
         "identifier": identificador,
         "asset_type": tipo_asset,
-        "instruction": (fila.get("instruction") or "").strip(),
-        "paga": _es_true(fila.get("eligible_for_bounty")) and _es_true(fila.get("eligible_for_submission")),
+        "instruction": instruction,
+        "paga": (_es_true(fila.get("eligible_for_bounty")) and _es_true(fila.get("eligible_for_submission"))
+                 and not _declara_fuera(instruction)),
         "max_severity": (fila.get("max_severity") or "").strip(),
-        "tipo": NO_RUNA, "owner": "", "repo": "",
+        "tipo": NO_RUNA, "owner": "", "repo": "", "url_origen": "",
     }
-    if tipo_asset != "SOURCE_CODE":
+    if tipo_asset not in TIPOS_ASSET_CODIGO:
         return resultado
+    # 1) La URL en identifier (lo normal: Vercel, Twilio)
     m = _URL_REPO.match(identificador)
     if m and _nombre_valido(m.group(1)) and _nombre_valido(m.group(2)):
-        resultado.update(tipo=REPO, owner=m.group(1).lower(), repo=m.group(2).lower())
+        resultado.update(tipo=REPO, owner=m.group(1).lower(), repo=m.group(2).lower(), url_origen=EN_IDENTIFIER)
         return resultado
     m = _URL_ORG.match(identificador)
-    if m and _nombre_valido(m.group(1)):
-        resultado.update(tipo=ORG, owner=m.group(1).lower())
+    if tipo_asset == "SOURCE_CODE" and m and _nombre_valido(m.group(1)):
+        resultado.update(tipo=ORG, owner=m.group(1).lower(), url_origen=EN_IDENTIFIER)
         return resultado
-    resultado["tipo"] = SIN_FORMATO
+    # 2) La URL adentro de instruction (Netflix: Atlas, Zuul, Spectator...)
+    encontrado = _repo_en_texto(instruction)
+    if encontrado:
+        resultado.update(tipo=REPO, owner=encontrado[0], repo=encontrado[1], url_origen=EN_INSTRUCTION)
+        return resultado
+    # SOURCE_CODE sin link reconocible se avisa; OTHER sin repo es lo de siempre ("no es para runa")
+    if tipo_asset == "SOURCE_CODE":
+        resultado["tipo"] = SIN_FORMATO
     return resultado
 
 
@@ -115,10 +169,12 @@ def clave_repo(fila):
 def unir_repos(scopes):
     """Varios CSV (programa -> filas) -> repos clonables SIN duplicar.
 
-    Devuelve una lista ordenada de {clave, owner, repo, url, paga, programas, instrucciones, de_org}.
+    Devuelve una lista ordenada de
+    {clave, owner, repo, url, paga, programas, instrucciones, de_org, url_origen}.
     Si un repo aparece en dos programas, queda uno solo con los dos programas; paga si
     paga en alguno. `instrucciones` = {programa: instruction} (solo las que no están vacías).
     `de_org` = True si solo entró expandiendo una org (no está listado como asset propio).
+    `url_origen` = lista de dónde salió la URL ("identifier", "instruction", "org"), sin repetir.
     """
     repos = {}
     for programa, filas in scopes.items():
@@ -128,8 +184,11 @@ def unir_repos(scopes):
             r = repos.setdefault(clave_repo(f), {
                 "clave": clave_repo(f), "owner": f["owner"], "repo": f["repo"],
                 "url": f"https://github.com/{f['owner']}/{f['repo']}",
-                "paga": False, "programas": [], "instrucciones": {}, "de_org": True,
+                "paga": False, "programas": [], "instrucciones": {}, "de_org": True, "url_origen": [],
             })
+            origen = f.get("url_origen") or ""
+            if origen and origen not in r["url_origen"]:
+                r["url_origen"].append(origen)
             r["paga"] = r["paga"] or f["paga"]
             r["de_org"] = r["de_org"] and f["tipo"] == REPO_DE_ORG
             if programa not in r["programas"]:
@@ -157,7 +216,7 @@ def fila_de_org(org_fila, repo):
     owner = org_fila["owner"]
     return {"identifier": f"https://github.com/{owner}/{repo.lower()}", "asset_type": "SOURCE_CODE",
             "tipo": REPO_DE_ORG, "owner": owner, "repo": repo.lower(), "paga": org_fila["paga"],
-            "instruction": "", "max_severity": org_fila.get("max_severity", "")}
+            "instruction": "", "max_severity": org_fila.get("max_severity", ""), "url_origen": DE_ORG}
 
 
 def instrucciones_de(nombre_repo, scopes):

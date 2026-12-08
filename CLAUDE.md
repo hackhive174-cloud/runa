@@ -121,8 +121,9 @@ solo puede escribir `Edit(./findings/<P>/runa-*/report.md)`, sin Bash ni red; no
 la bandeja se calcula al leer, no se guarda) · `limpieza.py` (Cerrar programa / Borrar repo: plan → resumen → borrar; solo adentro de repos/, reportes/,
 datos/ y findings/<P>/runa-*; si falla el disco la base no se toca; la base va en una transacción) ·
 `__main__.py` (CLI). `runa contexto` muestra el "Alcance según el scope" (instruction del CSV). Tablas de `runa.db`: `hallazgos`, `programas`, `scope`, `reglas_silenciadas`.
-Ejemplos reales de CSV: `ejemplos/scopes_vercel.csv` y `ejemplos/scopes_twilio.csv` (sin esquema,
-orgs enteras y un repo que no paga). Los usan los tests.
+Ejemplos reales de CSV: `ejemplos/scopes_vercel.csv`, `ejemplos/scopes_twilio.csv` (sin esquema,
+orgs enteras y un repo que no paga) y `ejemplos/scopes_netflix.csv` (repos como OTHER, URL en
+instruction). Los usan los tests.
 Skill de la capa IA: `.claude/skills/revisar-hallazgos/SKILL.md`. La IA escribe en la base
 **solo vía `runa aplicar` / `runa marcar`** (validan id, estado y severidad), nunca SQL a mano.
 Severidad ajustada (`severidad_ajustada = 1`) y `estado` / `nota_ia` no se pisan al re-escanear.
@@ -167,7 +168,8 @@ Los "secretos" ahí son **falsos**.
   de programar, no inventarlas. Permisos mínimos con `--allowedTools`. **Prohibido
   `--dangerously-skip-permissions`.** Si `claude` no está en el PATH, botón deshabilitado con
   "corré la skill desde VS Code". Un trabajo a la vez, en segundo plano, con log y Cancelar.
-- **CSV de scope de HackerOne:** leer con el módulo `csv`; solo `SOURCE_CODE` elegible
-  (bounty y submission en `true`); org sola (`github.com/<owner>`) **no se clona**; clonar con
+- **CSV de scope de HackerOne:** leer con el módulo `csv`; repos de filas `SOURCE_CODE` u `OTHER`,
+  con la URL en `identifier` o, si no, en `instruction`; pagan solo con bounty y submission en
+  `true` y sin una línea que declare la fila "out of scope"; org sola (`github.com/<owner>`) **no se clona**; clonar con
   `git clone --depth 1` en `repos/<owner>__<repo>`; ningún repo tildado por defecto. Detalle
   completo en SPEC.md ("Reglas del CSV de scope de HackerOne").

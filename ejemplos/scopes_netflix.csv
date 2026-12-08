@@ -1,0 +1,99 @@
+identifier,asset_type,instruction,eligible_for_bounty,eligible_for_submission,availability_requirement,confidentiality_requirement,integrity_requirement,max_severity,system_tags,created_at,updated_at
+*.nflxext.com,WILDCARD,"**Primary Target**
+Static content is served over this domain",true,true,,,,critical,,2024-01-10 19:33:58 UTC,2024-01-12 22:35:12 UTC
+www.netflix.com,URL,"## Primary Target
+The primary Netflix experience is hosted on this top level domain. The UI uses a combination of React JS and Node.",true,true,,,,critical,"PHP, Nginx, Amazon Web Services, Perl, React, Akamai DDOS, Java",2024-01-11 01:15:33 UTC,2024-01-11 01:15:33 UTC
+api*.netflix.com,WILDCARD,"**Primary Target**
+The primary Netflix experience is driven by microservices that are hosted and called through our API. 
+
+You may see the API referenced as` api*.netflix.com` as well as `www.netflix.com/api/*`
+",true,true,,,,critical,,2024-01-11 01:16:40 UTC,2024-01-12 22:30:12 UTC
+*.prod.ftl.netflix.com,WILDCARD,"**Primary Target**
+The primary Netflix experience is driven by microservices that are hosted and called through our API. 
+
+You may see the API referenced as` api*.netflix.com` as well as `www.netflix.com/api/*`
+",true,true,,,,critical,,2024-01-11 01:19:07 UTC,2024-01-12 22:29:23 UTC
+*.prod.cloud.netflix.com,WILDCARD,"**Primary Target**
+The primary Netflix experience is driven by microservices that are hosted and called through our API.
+
+You may see the API referenced as `api*.netflix.com` as well as `www.netflix.com/api/*`",true,true,,,,critical,,2024-01-11 01:21:13 UTC,2024-01-11 01:32:57 UTC
+Open Source - Atlas,SOURCE_CODE,"## https://github.com/Netflix/atlas
+**Secondary Target**",true,true,,,,critical,,2024-01-11 17:09:00 UTC,2024-01-11 17:09:17 UTC
+Corporate Assets,OTHER,"** Netflix.com Google G suite **
+**For targets listed in the ""Corporate Targets Overview"" section, we only reward for the bugs that are critical or High based on the CVSS.** 
+
+- We do accept submissions of overly exposed Google documents (as described in Corporate Targets above), which start at Low severity. 
+- Submissions must meet other applicable requirements (e.g. not an Excluded Submission Type). 
+- Medium and Low severity reports will be accepted but will not be eligible for a bounty. 
+",true,true,,,,critical,,2024-01-11 17:21:30 UTC,2024-01-16 02:45:46 UTC
+*.nflxvideo.net,WILDCARD,,true,true,,,,critical,,2024-01-11 22:41:05 UTC,2024-01-11 22:41:05 UTC
+*.prod.dradis.netflix.com,WILDCARD,"**Primary Target**
+The primary Netflix experience is driven by microservices that are hosted and called through our API. 
+
+You may see the API referenced as` api*.netflix.com` as well as `www.netflix.com/api/*`
+",true,true,,,,critical,,2024-01-11 22:41:40 UTC,2024-01-12 22:30:59 UTC
+beacon.netflix.com,URL,"**Primary Target**
+Beacon is a logging endpoint used to collect client information from member's browsers and streaming devices.",true,true,,,,critical,,2024-01-11 22:42:19 UTC,2024-01-12 22:39:14 UTC
+customerevents.netflix.com,URL,"**Primary Target**
+`customerevents.netflix.com`, `nmtracking.netflix.com`, and `presentationtracking.netflix.com` are all alias of `beacon.netflix.com`. 
+
+Submissions containing variations of the URL will not be treated as unique.",true,true,,,,critical,,2024-01-11 22:42:19 UTC,2024-01-12 22:41:04 UTC
+secure.netflix.com,URL,"**Primary Target**
+Secure static assets are hosted on this domain",true,true,,,,critical,,2024-01-11 22:48:17 UTC,2024-01-12 22:34:18 UTC
+*.nflximg.net,WILDCARD,"**Primary Target**
+Static content is served over this domain",true,true,,,,critical,,2024-01-11 22:49:37 UTC,2024-01-12 22:35:46 UTC
+*.nflxso.net,WILDCARD,"**Primary Target**
+Static content is served over this domain",true,true,,,,critical,,2024-01-11 22:49:37 UTC,2024-01-12 22:36:18 UTC
+help.netflix.com,URL,"**Primary Target**
+Our help site provides a knowledge base and customer service chat",true,true,,,,critical,Backbone.js,2024-01-11 22:51:17 UTC,2024-01-12 22:37:11 UTC
+ichnaea.netflix.com,URL,"**Primary Target**
+Ichanaea is a logging endpoint used to collect client information",true,true,,,,critical,,2024-01-11 22:51:17 UTC,2024-01-12 22:38:47 UTC
+presentationtracking.netflix.com,URL,"**Primary Target**
+`customerevents.netflix.com`, `nmtracking.netflix.com`, and `presentationtracking.netflix.com` are all alias of `beacon.netflix.com`. 
+
+Submissions containing variations of the URL will not be treated as unique.",true,true,,,,critical,,2024-01-11 22:53:26 UTC,2024-01-12 22:40:36 UTC
+nmtracking.netflix.com,URL,"**Primary Target**
+`customerevents.netflix.com`, `nmtracking.netflix.com`, and `presentationtracking.netflix.com` are all alias of `beacon.netflix.com`. 
+
+Submissions containing variations of the URL will not be treated as unique.",true,true,,,,critical,,2024-01-11 22:53:49 UTC,2024-01-12 22:40:49 UTC
+Open Source - Consoleme,OTHER,"https://github.com/netflix/consoleme
+
+**As of Feb 2026: out of scope**",false,false,,,,critical,,2024-01-11 23:00:59 UTC,2026-02-13 23:22:59 UTC
+Open Source - Weep,OTHER,"https://github.com/netflix/weep
+
+**As of Feb 2026: out of scope**",false,false,,,,critical,,2024-01-11 23:02:02 UTC,2026-02-13 23:22:46 UTC
+Open Source - Zuul,OTHER,"## https://github.com/Netflix/zuul
+
+**Primary Target**",true,true,,,,critical,,2024-01-11 23:02:27 UTC,2024-01-11 23:33:11 UTC
+Microsites,OTHER,"## Secondary Target
+Microsites are sites that Netflix typically publishes for promotion or in support of Netflix titles.
+Not all microsites are hosted by Netflix. Some are hosted by vendors or partners. We cannot authorize you to test these sites as we do not own the computers that host them. It is critical that you confirm that Netflix is the owner of a particular microsite before testing. When in doubt, please reach out to the Netflix team to confirm.
+",true,true,,,,critical,,2024-01-11 23:16:53 UTC,2024-01-11 23:16:53 UTC
+Open Source - Spectator,OTHER,"## https://github.com/Netflix/spectator
+
+**Secondary Target**",true,true,,,,critical,,2024-01-11 23:30:52 UTC,2024-01-11 23:30:52 UTC
+Secondary Assets,OTHER,,true,true,,,,critical,,2024-01-12 00:15:08 UTC,2024-01-12 00:15:08 UTC
+Content Authorization Targets,OTHER,"**Device & Content Authorization Findings**
+
+High severity targets include methods of subverting content authorization or obtaining private keys. Medium severity targets include leaked private keys for content decryption. Submissions of hardware-backed private keys (i.e. from a TEE) & key exfiltration methods will have higher payouts than submissions of software-backed private keys & key exfiltration methods.",true,true,,,,critical,,2024-01-12 00:19:45 UTC,2024-01-12 22:54:55 UTC
+meechum.netflix.com,URL,"**Primary Target**
+Netflix partner page",true,true,,,,critical,,2024-01-12 22:44:04 UTC,2024-01-12 22:44:04 UTC
+Open Source - Dispatch,OTHER,"https://github.com/Netflix/dispatch
+
+**Secondary Target**",false,false,,,,critical,,2024-01-12 22:50:08 UTC,2025-08-01 01:21:12 UTC
+Affiliates or entities such as recently acquired companies,OTHER,**Non-Rewardable**,false,true,,,,critical,,2024-01-12 23:00:14 UTC,2024-01-12 23:00:14 UTC
+Content authorization vulnerabilities affecting only the in-browser player,OTHER,**Non-Rewardable**,false,true,,,,critical,,2024-01-12 23:00:52 UTC,2024-01-12 23:00:52 UTC
+"Low impact, individually exposed Google Docs with no common root cause (see “Publicly accessible Google Document or Drive Links” in the “Corporate Targets” section)",OTHER,**Non-Rewardable**,false,true,,,,critical,,2024-01-12 23:01:50 UTC,2024-01-12 23:01:50 UTC
+Netflix Gaming Target,OTHER,**Non-Rewardable**,false,true,,,,critical,,2024-01-12 23:02:31 UTC,2024-01-12 23:02:31 UTC
+Third party websites or systems hosted by non-Netflix entities Out of Scope,OTHER,**Out of Scope**,false,false,,,,critical,,2024-01-12 23:04:50 UTC,2024-01-12 23:04:50 UTC
+ir.netflix.com,URL,**Out of Scope**,false,false,,,,critical,,2024-01-12 23:10:21 UTC,2024-01-12 23:10:21 UTC
+ir.netflix.net,URL,**Out of Scope**,false,false,,,,critical,,2024-01-12 23:10:58 UTC,2024-01-12 23:10:58 UTC
+netflixinvestor.com,URL,**Out of Scope**,false,false,,,,critical,,2024-01-12 23:11:29 UTC,2024-01-12 23:11:29 UTC
+"Set-top-boxes, smart TVs, streaming sticks Out of Scope",OTHER,**Out of Scope**,false,false,,,,critical,,2024-01-12 23:12:04 UTC,2024-01-12 23:12:04 UTC
+Netflix Mobile Application for iOS,APPLE_STORE_APP_ID,"## Mobile target
+**App ID on app store - 363590051**
+We only accept Critical and High-level vulnerabilities in the apps",true,true,,,,critical,,2024-01-16 19:23:24 UTC,2024-01-16 19:24:11 UTC
+Netflix Mobile Application for Android,GOOGLE_PLAY_APP_ID,"## Mobile target
+**App Id on play store - com.netflix.mediaclient**
+We only accept Critical and High-level vulnerabilities in the apps",true,true,,,,critical,"Java, Kotlin",2024-01-16 19:24:48 UTC,2024-01-16 19:25:23 UTC
+Assets associated with ReadyPlayerMe ,OTHER,"",false,false,none,none,none,none,,2025-12-19 17:06:17 UTC,2025-12-19 17:06:17 UTC

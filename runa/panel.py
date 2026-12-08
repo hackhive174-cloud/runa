@@ -165,12 +165,28 @@ ETIQUETA_TIPO = {
 }
 
 
+# De dónde salió la URL de GitHub (columna "URL en" de la web)
+ETIQUETA_ORIGEN = {
+    scope_h1.EN_IDENTIFIER: "identifier",
+    scope_h1.EN_INSTRUCTION: "instruction",
+    scope_h1.DE_ORG: "org (elegido)",
+}
+
+
+def _origen_legible(origenes):
+    """'instruction' o ['identifier', 'instruction'] -> texto para la tabla."""
+    if isinstance(origenes, str):
+        origenes = [origenes] if origenes else []
+    return ", ".join(ETIQUETA_ORIGEN.get(o, o) for o in origenes)
+
+
 def filas_scope_tabla(filas):
-    """Filas de scope para mostrar: tipo legible y 'no paga' marcado."""
+    """Filas de scope para mostrar: tipo legible, de dónde salió la URL y 'no paga' marcado."""
     return [{
         "identifier": f["identifier"],
         "asset_type": f["asset_type"],
         "tipo": ETIQUETA_TIPO.get(f["tipo"], f["tipo"]),
+        "url_origen": _origen_legible(f.get("url_origen", "")),
         "paga": "sí" if f["paga"] else "no paga",
         "instruction": f["instruction"],
     } for f in filas]
@@ -193,6 +209,7 @@ def repos_para_run(scopes_db, carpeta_repos=None):
             "programas": ", ".join(r["programas"]) + (f" (de la org {r['owner']})" if r["de_org"] else ""),
             "paga": "sí" if r["paga"] else "no paga",
             "clonado": "sí" if (carpeta / ".git").is_dir() else "",
+            "url_origen": _origen_legible(r["url_origen"]),
             "instruction": " | ".join(f"{p}: {t}" if len(r["programas"]) > 1 else t
                                       for p, t in r["instrucciones"].items()),
             "owner": r["owner"], "repo": r["repo"],

@@ -993,6 +993,53 @@ Interruptor **Modo oscuro** arriba a la derecha del encabezado. La elección se 
 
 ---
 
+## Extra — Scope de Netflix: repos como OTHER y URL en instruction
+
+Problema: Netflix pone sus repos de GitHub como `OTHER` (Zuul, Spectator) y la URL adentro de
+`instruction` en vez de `identifier` (Atlas: identifier "Open Source - Atlas"). runa los ignoraba.
+Ejemplo real: `ejemplos/scopes_netflix.csv` (export del 2026-12-08).
+
+**Qué cambió:**
+- Se busca `github.com/<owner>/<repo>` en `identifier` y, si no está, adentro de `instruction`.
+- Se acepta como repo cualquier fila `SOURCE_CODE` u `OTHER` con esa URL. `URL` / `WILDCARD` no.
+- Pagar sigue igual: `eligible_for_bounty` y `eligible_for_submission` en true. Además, si la
+  instruction **declara** la fila "out of scope", no paga aunque el CSV diga true.
+- Columna nueva **"URL en"** (identifier / instruction / org) en las dos tablas de Scope + Run.
+  Se guarda en `runa.db` (columna `scope.url_origen`); una base vieja se migra sola y lo que ya
+  estaba queda como "identifier".
+
+### 1. Tests automáticos
+- [ ] `OK (skipped=1)`, con 11 tests nuevos en `test_scope_h1.py` (Netflix, URL en instruction,
+      out of scope, migración, columna de la web).
+
+### 2. Web con el CSV real
+Reiniciá `runa web` → Scope + Run → subí `ejemplos\scopes_netflix.csv` (o el de Descargas) → Guardar.
+- [ ] "Repos para escanear": **6 repos**. Arriba `netflix/atlas`, `netflix/spectator`,
+      `netflix/zuul` (paga **sí**). Abajo `netflix/consoleme`, `netflix/dispatch`, `netflix/weep`
+      con **no paga**. Ninguno tildado. "URL en" = **instruction** en los 6.
+- [ ] Tabla del scope de netflix: "Open Source - Zuul" → Tipo HackerOne `OTHER`, Para runa `repo`,
+      URL en `instruction`. "Microsites" sigue "no es para runa", con "URL en" vacío.
+- [ ] Recargar el CSV de Vercel o Twilio → mismos repos que antes, "URL en" = **identifier**.
+- [ ] (Opcional, usa red) tildar `netflix/atlas` → Run → se clona en `repos
+etflix__atlas`.
+
+### Dudas de esta mejora
+- **"out of scope" literal hubiera roto filas que pagan.** Si se marcara "no paga" toda instruction
+  que contenga "out of scope", quedarían como no paga la org de Vercel ("Out of scope:" + lista),
+  better-auth ("out of scope for example code") y malachite de Arc ("anything outside code/crates
+  is out of scope"). Por eso cuenta solo una **línea** que dice eso solo (`**Out of Scope**`,
+  `**As of Feb 2026: out of scope**`). Si aparece un CSV que lo escribe de otra forma
+  ("This asset is out of scope"), va a seguir pagando: avisame y se agrega.
+- **En Netflix no cambia nada hoy:** ConsoleMe, Weep y Dispatch ya vienen con false/false. La regla
+  de "out of scope" está probada con CSV armados en los tests.
+- **Varias URLs en una instruction:** se usa la primera. Ningún CSV real lo tiene todavía.
+- **Filas OTHER con una org sola** (`github.com/netflix`) no se toman: con OTHER no se sabe si es
+  "toda la org paga". Si aparece un caso real, se ve.
+- **Re-importar:** Netflix ya importado antes de este cambio no muestra los repos hasta volver a
+  subir el CSV (lo guardado se clasificó con la regla vieja).
+
+---
+
 ## Dudas / pendientes anotados
 
 - **OneDrive:** el SPEC recomienda que runa viva fuera de OneDrive. Hoy está en
