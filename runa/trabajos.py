@@ -42,6 +42,11 @@ class Contexto:
     def cancelado(self):
         return self._trabajo._cancelar.is_set()
 
+    @property
+    def motivo_corte(self):
+        """Con qué motivo lo cortaron (ej. "pausa" del Batch Run); None = Cancelar común."""
+        return self._trabajo.motivo_corte
+
     def chequear(self):
         """Corta el trabajo (Cancelado) si apretaron Cancelar. Llamarlo entre pasos."""
         if self.cancelado:
@@ -130,6 +135,7 @@ class Trabajo:
         self.fin = None
         self._funcion = funcion
         self._cancelar = threading.Event()
+        self.motivo_corte = None
         self._proceso = None
         self._candado = threading.Lock()
         self._hilo = None
@@ -173,13 +179,19 @@ class Trabajo:
             self.estado = ERROR
         finally:
             self.fin = datetime.now()
-            self._agregar({TERMINADO: "Listo.", CANCELADO: "Cancelado.", ERROR: "Terminó con error."}
-                          .get(self.estado, self.estado))
+            if self.estado == CANCELADO and self.motivo_corte == "pausa":
+                self._agregar("Pausado.")
+            else:
+                self._agregar({TERMINADO: "Listo.", CANCELADO: "Cancelado.", ERROR: "Terminó con error."}
+                              .get(self.estado, self.estado))
 
-    def cancelar(self):
+    def cancelar(self, motivo=None):
+        """Corta el trabajo y mata el proceso que esté corriendo. `motivo` lo lee el trabajo
+        (ctx.motivo_corte) para saber qué hacer al cortarse (ej. "pausa" = dejar para retomar)."""
         if not self.activo:
             return
-        self._agregar("Cancelando...")
+        self.motivo_corte = motivo
+        self._agregar("Pausando..." if motivo == "pausa" else "Cancelando...")
         self._cancelar.set()
         if self._proceso is not None:
             _matar(self._proceso)

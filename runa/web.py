@@ -15,11 +15,19 @@ interpretan como HTML ni se ejecutan.
 import os
 from pathlib import Path
 
-from nicegui import app, run as nicegui_run, ui
+from runa.config import RAIZ
 
-from runa import (bandejas, base, contexto, corrida, github_org, ia, limpieza, panel, reportar, reporte,
+# NiceGUI guarda sus preferencias (ej. el modo oscuro) en ".nicegui" relativo a la carpeta
+# actual: como runa.bat anda desde cualquier carpeta, la preferencia se "perdía" al lanzarlo
+# desde otro lado. Se fija a la carpeta del proyecto (fuera de git). Tiene que ir ANTES de
+# importar nicegui, que lee la variable al importarse.
+os.environ.setdefault("NICEGUI_STORAGE_PATH", str(RAIZ / ".nicegui"))
+
+from nicegui import app, run as nicegui_run, ui  # noqa: E402
+
+from runa import (batch, bandejas, base, contexto, corrida, github_org, ia, limpieza, panel, reportar, reporte,
                   scope_h1, trabajos)
-from runa.config import PUERTO_WEB
+from runa.config import PUERTO_WEB, TANDA_TAMANO, TANDA_UMBRAL_MB
 
 # Rutas: las fija iniciar() (None = las de siempre: datos/runa.db y ../bug-bounty-assistant).
 # Los tests las cambian por carpetas temporales.
@@ -29,7 +37,8 @@ _CARPETA_ASSISTANT = None
 COLORES_SEVERIDAD = {"crítica": "red-10", "alta": "red-6", "media": "orange-7",
                      "baja": "blue-6", "info": "grey-6"}
 # no-paga = real pero ningún programa lo paga: gris y apagado, igual que los falsos positivos
-COLORES_ESTADO = {"nuevo": "blue-grey-6", "revisado": "blue-6", "confirmado": "red-8",
+# confirmado = real Y reportable: VERDE bien visible (con 🟢)
+COLORES_ESTADO = {"nuevo": "blue-grey-6", "revisado": "blue-6", "confirmado": "green-7",
                   "no-paga": "grey-5", "falso-positivo": "grey-5"}
 
 COLUMNAS = [
@@ -113,7 +122,9 @@ def _pestana_hallazgos():
             # Estado con su color; falso-positivo y no-paga apagados
             tabla.add_slot("body-cell-estado", """
                 <q-td :props="props">
-                  <q-badge :color="%s[props.value] || 'grey-8'" :label="props.value"
+                  <q-badge :color="%s[props.value] || 'grey-8'"
+                           :label="props.value === 'confirmado' ? '🟢 confirmado' : props.value"
+                           :class="props.value === 'confirmado' ? 'text-weight-bold text-body2 q-px-sm' : ''"
                            :style="['falso-positivo', 'no-paga'].includes(props.value) ? 'opacity: .55' : ''" />
                 </q-td>""" % str(COLORES_ESTADO).replace('"', "'"))
         with division.after:
@@ -241,10 +252,20 @@ def _pestana_hallazgos():
 def _dibujar_detalle(h, al_guardar):
     """Detalle de un hallazgo: datos, nota IA, código alrededor y el formulario para marcar."""
     color = COLORES_SEVERIDAD.get(h["severidad"], "grey-6")
-    with ui.row().classes("items-center gap-2"):
-        ui.badge(h["severidad"], color=color)
-        ui.badge(h["estado"], color=COLORES_ESTADO.get(h["estado"], "grey-8"))
-        ui.label(f"{h['categoria']} · {h['archivo']}:{h['linea']}").classes("text-base font-medium")
+    with ui.row().classes("w-full items-start justify-between gap-2 no-wrap"):
+        with ui.row().classes("items-center gap-2"):
+            ui.badge(h["severidad"], color=color)
+            ui.badge(("🟢 " if h["estado"] == "confirmado" else "") + h["estado"],
+                     color=COLORES_ESTADO.get(h["estado"], "grey-8"))
+            ui.label(f"{h['categoria']} · {h['archivo']}:{h['linea']}").classes("text-base font-medium")
+
+        # Copia el hallazgo entero como Markdown (datos + nota IA + código) de un click
+        async def copiar_md():
+            await ui.clipboard.write(contexto.hallazgo_a_markdown(h))
+            ui.notify("Hallazgo copiado como .md", type="positive")
+
+        ui.button("Copiar .md", icon="content_copy", on_click=copiar_md) \
+            .props("flat dense no-caps").classes("shrink-0").mark("copiar-md")
     ui.label(f"id {h['id']} · repo {h.get('origen_repo', '')} · regla {h['regla']}").classes("text-xs text-gray-500")
     if h.get("severidad_semgrep") and h["severidad_semgrep"] != h["severidad"]:
         ui.label(f"severidad ajustada (Semgrep: {h['severidad_semgrep']})").classes("text-xs text-gray-500")
@@ -364,6 +385,7 @@ COLUMNAS_SCOPE = [
 def _pestana_scope():
     pendientes = []   # CSV subidos que todavía no se guardaron: {archivo, filas, campo}
     opciones_run = {"revisar": False}   # sobrevive a que se redibuje la tabla de repos
+    opciones_batch = _OPCIONES_BATCH
 
     # --- 1. Subir CSV
     ui.label("1. Subí uno o varios CSV de scope de HackerOne").classes("text-lg font-medium")
@@ -472,6 +494,22 @@ def _pestana_scope():
                     ui.label(f"(IA: {ia.MENSAJE_SIN_CLAUDE})").classes("text-xs text-orange-8")
             ui.label("Semgrep saltea ejemplos, docs y tests (casi nunca pagan). Recomendado: de a 1-3 repos.") \
                 .classes("text-xs text-gray-500")
+            # Batch Run: muchos repos solos, por tandas (chicos primero), con IA entre tandas
+            with ui.row().classes("items-center gap-3"):
+                ui.button("Batch Run", icon="playlist_play", color="deep-purple",
+                          on_click=lambda: batch_run(tabla.selected)).mark("batch-run")
+                ui.button("Todos los pendientes", icon="select_all",
+                          on_click=lambda: batch_run(None)).props("outline").mark("batch-todos")
+                ui.number("Repos por tanda", min=1, max=20, step=1, format="%d") \
+                    .bind_value(opciones_batch, "tanda").classes("w-32").mark("batch-tanda")
+                ui.number("Umbral MB (va solo)", min=1, step=10, format="%d") \
+                    .bind_value(opciones_batch, "umbral").classes("w-40").mark("batch-umbral")
+                ui.checkbox("Borrar clon si quedó sin confirmados").bind_value(opciones_batch, "borrar") \
+                    .mark("batch-borrar")
+            ui.label("Batch Run: tamaño según GitHub → de chico a grande, de a N por tanda; los que pasan el "
+                     "umbral van solos al final; los que no pagan se saltean. Después de cada tanda, revisión IA "
+                     "(bandeja principal). Se puede pausar y retomar (la cola queda en runa.db).") \
+                .classes("text-xs text-gray-500")
 
     def _ocupado():
         if trabajos.GESTOR.ocupado:
@@ -498,7 +536,7 @@ def _pestana_scope():
         dibujar_programas()     # las otras pestañas se refrescan solas (miran la base cada pocos segundos)
 
     def cerrar(programa):
-        """Cerrar programa: resumen ANTES de borrar + escribir el nombre para confirmar."""
+        """Cerrar programa: resumen ANTES de borrar + confirmación con un botón."""
         if _ocupado():
             return
         opciones = {"exportados": False}
@@ -513,15 +551,11 @@ def _pestana_scope():
             ui.checkbox(f"Borrar también los exportados en findings/{programa}/ del bug-bounty-assistant "
                         "y los reportes generados (report.md)", on_change=lambda _: actualizar_resumen()) \
                 .bind_value(opciones, "exportados").mark("cerrar-exportados")
-            ui.label("No se puede deshacer. Para confirmar, escribí el nombre del programa:").classes("text-sm")
-            nombre = ui.input(placeholder=programa).classes("w-64").mark("cerrar-nombre")
+            ui.label("No se puede deshacer.").classes("text-sm")
             with ui.row().classes("w-full justify-end"):
                 ui.button("Volver", on_click=dialogo.close).props("flat")
 
                 def confirmar():
-                    if (nombre.value or "").strip() != programa:
-                        ui.notify("El nombre no coincide.", type="warning")
-                        return
                     if _ocupado():
                         return
                     plan = _plan(limpieza.plan_programa, programa, opciones["exportados"],
@@ -529,9 +563,8 @@ def _pestana_scope():
                     dialogo.close()
                     _ejecutar(plan)
 
-                boton = ui.button("Cerrar programa", icon="delete_forever", color="red", on_click=confirmar) \
+                ui.button("Cerrar programa", icon="delete_forever", color="red", on_click=confirmar) \
                     .mark("cerrar-confirmar")
-                boton.bind_enabled_from(nombre, "value", lambda v: (v or "").strip() == programa)
             actualizar_resumen()
         dialogo.open()
 
@@ -632,9 +665,196 @@ def _pestana_scope():
             return
         ui.notify(f"{nombre} arrancó. Mirá el log abajo.")
 
+    def batch_run(seleccion):
+        """Batch Run con los tildados (o, con None, todos los que pagan y nunca se escanearon)."""
+        if _ocupado():
+            return
+        if seleccion is None:
+            elegidos = batch.no_escaneados(panel.repos_para_run(_leer_scopes()), set(panel.repos_de(_leer())))
+            if not elegidos:
+                ui.notify("No hay repos pendientes: todos los que pagan ya están clonados o escaneados.",
+                          type="warning")
+                return
+        elif not seleccion:
+            ui.notify("Tildá al menos un repo (o usá «Todos los pendientes»).", type="warning")
+            return
+        else:
+            elegidos = list(seleccion)
+        with _con() as conexion:
+            sin_terminar = batch.pendientes(batch.leer_cola(conexion))
+        if not sin_terminar:
+            armar_y_lanzar(elegidos)
+            return
+        with ui.dialog() as dialogo, ui.card():
+            ui.label(f"Hay una cola sin terminar ({len(sin_terminar)} repo(s)).").classes("text-lg font-medium")
+            ui.label(f"¿La reemplazo por estos {len(elegidos)}? Lo ya escaneado sigue en la base. "
+                     "Si no, usá Retomar en el panel Batch Run.").classes("text-sm")
+            with ui.row().classes("w-full justify-end"):
+                ui.button("Volver", on_click=dialogo.close).props("flat")
+                ui.button("Reemplazar", color="orange",
+                          on_click=lambda: (dialogo.close(), armar_y_lanzar(elegidos))).mark("batch-reemplazar")
+        dialogo.open()
+
+    def armar_y_lanzar(elegidos):
+        with _con() as conexion:
+            n = batch.armar_cola(conexion, elegidos)
+        saltados = len(elegidos) - n
+        if not n:
+            ui.notify("Ninguno de esos repos paga (eligible_for_bounty = false): no hay nada para correr.",
+                      type="warning")
+            return
+        if saltados:
+            ui.notify(f"{saltados} repo(s) no pagan: quedan salteados.", type="info")
+        _lanzar_batch()
+
     dibujar_programas()
+    ui.label("Batch Run").classes("text-lg font-medium mt-4")
+    _panel_batch()
     ui.label("Progreso").classes("text-lg font-medium mt-4")
     _panel_trabajo()
+
+
+# ---------------------------------------------------------------- Batch Run (runa/batch.py)
+
+# Opciones del Batch Run: compartidas por toda la web (Retomar usa las mismas)
+_OPCIONES_BATCH = {"tanda": TANDA_TAMANO, "umbral": TANDA_UMBRAL_MB, "borrar": False}
+
+COLUMNAS_COLA = [
+    {"name": "tanda", "label": "Tanda", "field": "tanda", "align": "left"},
+    {"name": "clave", "label": "Repo", "field": "clave", "align": "left"},
+    {"name": "tamano", "label": "Tamaño", "field": "tamano", "align": "left"},
+    {"name": "estado", "label": "Estado", "field": "estado", "align": "left"},
+    {"name": "motivo", "label": "Motivo / resultado", "field": "motivo", "align": "left",
+     "style": "white-space: normal; max-width: 480px"},
+]
+COLORES_COLA = {"pendiente": "blue-grey-5", "clonando": "blue-6", "escaneando": "blue-8",
+                "escaneado": "indigo-6", "revisando-ia": "deep-purple-6", "listo": "green-7",
+                "error": "red-7", "salteado": "grey-5", "pausado": "orange-8"}
+
+
+class _con:
+    """`with _con() as conexion:` conexión corta a la base de la web."""
+
+    def __enter__(self):
+        self.conexion = base.conectar(_RUTA_BASE)
+        return self.conexion
+
+    def __exit__(self, *_):
+        self.conexion.close()
+
+
+def _trabajo_batch():
+    t = trabajos.GESTOR.actual
+    return t if t is not None and t.nombre == batch.NOMBRE_TRABAJO else None
+
+
+def _lanzar_batch():
+    """Arranca (o retoma) el Batch Run con la cola que está en runa.db."""
+    revisar = ia.ruta_claude() is not None
+    o = dict(_OPCIONES_BATCH)
+    ruta_base = _RUTA_BASE
+    try:
+        trabajos.GESTOR.lanzar(batch.NOMBRE_TRABAJO, lambda ctx: batch.correr(
+            ctx, ruta_base, revisar=revisar, borrar_sin_confirmados=bool(o["borrar"]),
+            tamano_tanda=int(o["tanda"] or TANDA_TAMANO), umbral_mb=float(o["umbral"] or TANDA_UMBRAL_MB)))
+    except trabajos.Ocupado as error:
+        ui.notify(str(error), type="warning")
+        return
+    if not revisar:
+        ui.notify(f"Sin `claude` en el PATH: el batch solo escanea ({ia.MENSAJE_SIN_CLAUDE}).", type="warning")
+    ui.notify("Batch Run arrancó. Mirá el panel Batch Run.")
+
+
+def _panel_batch():
+    """Contador + tanda/repo/paso actual + cola + 🟢 confirmados + log corto, con Pausar / Retomar / Cancelar."""
+    with ui.card().classes("w-full"):
+        with ui.row().classes("w-full items-center"):
+            lbl_contador = ui.label("").classes("text-base font-medium").mark("batch-contador")
+            ui.space()
+            ui.button("Pausar", icon="pause", on_click=lambda: pausar()).props("flat").mark("batch-pausar")
+            ui.button("Retomar", icon="play_arrow", on_click=lambda: retomar()).props("flat").mark("batch-retomar")
+            ui.button("Cancelar", icon="stop", color="red", on_click=lambda: cancelar()).props("flat") \
+                .mark("batch-cancelar")
+        lbl_paso = ui.label("").classes("text-sm").mark("batch-paso")
+        tabla = ui.table(columns=COLUMNAS_COLA, rows=[], row_key="clave", pagination=20) \
+            .classes("w-full").props("dense flat wrap-cells").mark("tabla-cola")
+        tabla.add_slot("body-cell-estado", """
+            <q-td :props="props">
+              <q-badge :color="%s[props.value] || 'grey-8'" :label="props.value" />
+            </q-td>""" % str(COLORES_COLA).replace('"', "'"))
+        caja_verdes = ui.column().classes("w-full gap-1").mark("batch-verdes")
+        with ui.scroll_area().classes("w-full h-40 border rounded bg-gray-900"):
+            log = ui.label("").classes(TEXTO_MONO + " text-green-200").mark("batch-log")
+    huella = {"filas": None, "verdes": None}
+
+    def refrescar():
+        with _con() as conexion:
+            filas = batch.leer_cola(conexion)
+            cuenta = batch.contador(conexion)
+        lbl_contador.text = batch.texto_contador(cuenta) if filas else "Batch Run: todavía no hay cola."
+        t = _trabajo_batch()
+        quedan = len(batch.pendientes(filas))
+        if t is not None and t.activo:
+            paso = t.progreso[2] if t.progreso else "preparando"
+            lbl_paso.text = f"Corriendo · {paso} · {t.duracion()}"
+        else:
+            lbl_paso.text = f"Parado: {quedan} repo(s) sin terminar → Retomar." if quedan else ""
+        if t is not None:
+            texto = "\n".join(t.texto_log().splitlines()[-15:])
+            if log.text != texto:
+                log.text = texto
+        filas_tabla = [{"tanda": f["tanda"] or "", "clave": f["clave"], "tamano": batch.texto_tamano(f["tamano_kb"]),
+                        "estado": f["estado"], "motivo": f["motivo"]} for f in filas]
+        if filas_tabla != huella["filas"]:
+            huella["filas"] = filas_tabla
+            tabla.rows = filas_tabla
+            tabla.update()
+        verdes = [(h["id"], h["archivo"], h["linea"]) for h in cuenta["confirmados"]]
+        if verdes != huella["verdes"]:
+            huella["verdes"] = verdes
+            caja_verdes.clear()
+            with caja_verdes:
+                if cuenta["confirmados"]:
+                    ui.label("🟢 Confirmados (reales y reportables)").classes("text-sm font-bold text-green-8")
+                for h in cuenta["confirmados"]:
+                    # Texto del repo escaneado: solo como texto de link/label, nunca HTML
+                    with ui.row().classes("items-center gap-2"):
+                        ui.badge("🟢 confirmado", color="green-7")
+                        ui.link(f"{batch.carpeta_de_origen(h)} · {h['archivo']}:{h['linea']} · {h['categoria']}",
+                                batch.enlace(h), new_tab=True).classes("text-sm")
+                        ui.label(f"{h['severidad']} · id {h['id']}").classes("text-xs text-gray-500")
+
+    def pausar():
+        t = _trabajo_batch()
+        if t is None or not t.activo:
+            ui.notify("El Batch Run no está corriendo.", type="warning")
+            return
+        t.cancelar("pausa")
+        ui.notify("Pausando: corta el paso actual; Retomar sigue desde ahí.")
+
+    def retomar():
+        if trabajos.GESTOR.ocupado:
+            ui.notify("Hay un trabajo corriendo: esperá a que termine o pausalo.", type="warning")
+            return
+        with _con() as conexion:
+            quedan = batch.pendientes(batch.leer_cola(conexion))
+        if not quedan:
+            ui.notify("No hay nada para retomar: la cola está terminada (o vacía).", type="warning")
+            return
+        _lanzar_batch()
+
+    def cancelar():
+        t = _trabajo_batch()
+        if t is not None and t.activo:
+            t.cancelar()
+            ui.notify("Cancelando el Batch Run: lo que no terminó queda salteado.")
+            return
+        with _con() as conexion:
+            n = batch.cancelar_cola(conexion)
+        ui.notify(f"Cola cancelada: {n} repo(s) quedan salteados." if n else "No hay nada para cancelar.")
+
+    refrescar()
+    ui.timer(2.0, refrescar)
 
 
 # ---------------------------------------------------------------- pestaña Mis reportes
@@ -780,7 +1000,6 @@ def raiz():
     oscuro = ui.dark_mode(value=bool(app.storage.general.get("modo_oscuro", False)))
     with ui.header().classes("py-1 items-center"):
         ui.label("runa").classes("text-xl font-bold")
-        ui.label("SAST para bug bounty · hackhive").classes("text-sm opacity-80")
         with ui.tabs().props("align=left") as pestanas:
             ui.tab("hallazgos", "Hallazgos")
             ui.tab("scope", "Scope + Run")

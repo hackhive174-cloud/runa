@@ -51,6 +51,22 @@ def _pedir(url, token, abrir):
         raise ErrorGitHub(f"No pude hablar con GitHub (¿hay red?): {error}") from None
 
 
+_NOMBRE_REPO = re.compile(r"^[A-Za-z0-9_.-]{1,100}$")
+
+
+def tamano_repo(owner, repo, token=None, abrir=urllib.request.urlopen):
+    """Tamaño del repo en KB según GitHub (campo "size" de /repos/<owner>/<repo>). Un pedido.
+
+    FileNotFoundError si el repo no existe (o es privado). ErrorGitHub si no hay red o se acabó
+    el límite de pedidos (sin token: 60 por hora).
+    """
+    if not _NOMBRE.match(owner or "") or not _NOMBRE_REPO.match(repo or "") or repo.startswith("."):
+        raise ErrorGitHub(f"Nombre de repo no válido: {owner}/{repo}")
+    token = token if token is not None else os.environ.get("GITHUB_TOKEN") or None
+    datos = _pedir(f"{API}/repos/{owner}/{repo}", token, abrir)
+    return int(datos.get("size") or 0)
+
+
 def listar_repos(org, token=None, abrir=urllib.request.urlopen):
     """Repos públicos de una org (o de un usuario), sin forks ni archivados.
 

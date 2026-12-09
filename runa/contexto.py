@@ -91,6 +91,40 @@ def _linea_bandeja(h):
     return f"- **bandeja:** {h['bandeja']}{motivo}" + (f" · metadata de la regla: {meta}" if meta else "") + "\n"
 
 
+def hallazgo_a_markdown(h, alrededor=LINEAS_ALREDEDOR):
+    """Un solo hallazgo en Markdown, para el botón "Copiar .md" del detalle (lógica pura).
+
+    Reúne lo mismo que muestra el panel: datos, nota IA y el código alrededor leído del
+    archivo real. Si el archivo no se puede leer, usa el fragmento y lo avisa (codigo_alrededor).
+    """
+    codigo, aviso = codigo_alrededor(h, alrededor)
+    otras = [r for r in (h.get("reglas") or "").split(", ") if r and r != h["regla"]]
+    ruta_completa = str(Path(h["carpeta"]) / h["archivo"]) if h.get("carpeta") else h["archivo"]
+    datos = [
+        f"- **id:** `{h['id']}`",
+        f"- **archivo:** `{ruta_completa}` (líneas {h['linea']}-{h.get('linea_fin') or h['linea']})",
+        f"- **severidad:** {h['severidad']} (Semgrep dijo: {h.get('severidad_semgrep') or h['severidad']})",
+        f"- **estado:** {h['estado']}",
+    ]
+    linea_b = _linea_bandeja(h).rstrip("\n")
+    if linea_b:
+        datos.append(linea_b)
+    datos.append(f"- **regla:** `{h['regla']}`" + (f" (+{len(otras)} reglas más: {', '.join(otras)})" if otras else ""))
+    if h.get("origen_repo"):
+        datos.append(f"- **repo:** {h['origen_repo']}")
+    if h.get("mensaje"):
+        datos.append(f"- **mensaje de Semgrep:** {h['mensaje']}")
+    if aviso:
+        datos.append(f"- **AVISO:** {aviso}")
+    bloques = [
+        f"# {h['categoria']} en {h['archivo']}:{h['linea']}",
+        "\n".join(datos),
+        "## Nota IA\n\n" + (h.get("nota_ia") or "(sin nota todavía)"),
+        f"## Código\n\n```{_lenguaje(h['archivo'])}\n{codigo}\n```",
+    ]
+    return "\n\n".join(bloques) + "\n"
+
+
 def armar(hallazgos, alrededor=LINEAS_ALREDEDOR, alcance=None, fuera_de_bandeja=0, bandeja=None):
     """Devuelve el Markdown con todos los hallazgos, listo para que lo lea la IA.
 

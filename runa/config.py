@@ -37,6 +37,11 @@ LINEAS_CONTEXTO = 1
 # `runa exportar` escribe en <assistant>/findings/<programa>/ y lee <assistant>/scope/.
 CARPETA_ASSISTANT = RAIZ.parent / "bug-bounty-assistant"
 
+# Batch Run (runa/batch.py): repos por tanda y tamaño (según GitHub) desde el que un repo va
+# solo, en una tanda propia al final. Los dos se pueden cambiar en la web antes de armar la cola.
+TANDA_TAMANO = 3
+TANDA_UMBRAL_MB = 150
+
 # Puerto de la web local (Fase 6): http://127.0.0.1:PUERTO_WEB
 # (mirador usa 8080 y 8081; runa va aparte para poder tener las dos abiertas)
 PUERTO_WEB = 8090

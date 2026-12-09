@@ -5,6 +5,7 @@ Base y assistant temporales (nunca datos/runa.db).
 """
 
 import os
+from pathlib import Path
 from unittest import mock
 import unittest
 
@@ -58,6 +59,8 @@ class TestWeb(ConAssistantTemporal, unittest.IsolatedAsyncioTestCase):
             user.find(marker="tabla").trigger("rowClick", [None, {"id": ID_SQLI_PY}])
             await user.should_see("<b>REAL</b> <script>alert(1)</script>")
             await user.should_see("cursor.execute", kind=ui.label)
+            # El botón para copiar el hallazgo como .md está en el detalle
+            self.assertEqual(len(user.find(marker="copiar-md").elements), 1)
 
             # Marcar desde la web -> queda en la MISMA base que usa la consola
             user.find(marker="marcar-estado").elements.pop().value = "confirmado"
@@ -216,6 +219,69 @@ class TestWeb(ConAssistantTemporal, unittest.IsolatedAsyncioTestCase):
         finally:
             conexion.close()
 
+    async def test_batch_run_cola_retomar_y_cancelar(self):
+        import tempfile
+        from runa import batch, corrida, scope_h1, trabajos
+        from tests.test_scope_h1 import CSV_VERCEL
+        base.guardar_programa(self.conexion, "vercel", scope_h1.leer_csv(CSV_VERCEL.read_text(encoding="utf-8-sig")),
+                              "scopes_for_vercel.csv")
+        llamadas = []
+
+        def falso(ctx, ruta_base, **kw):
+            llamadas.append(kw)
+            ctx.log("batch falso")
+
+        # repos/ vacío (no el de verdad): así "Todos los pendientes" no depende de lo que tengas clonado
+        with tempfile.TemporaryDirectory() as repos_tmp, \
+                mock.patch.object(corrida, "CARPETA_REPOS", Path(repos_tmp)), \
+                mock.patch.object(batch, "correr", falso):
+            async with user_simulation(self.web.raiz) as user:
+                await user.open("/")
+                await user.should_see("Batch Run: todavía no hay cola.")
+                user.find(marker="batch-run").click()
+                await user.should_see("Tildá al menos un repo (o usá «Todos los pendientes»).")
+
+                tabla = user.find(marker="tabla-repos").elements.pop()
+                tabla.selected = [r for r in tabla.rows if r["clave"] in ("vercel/ms", "vercel/swr")]
+                user.find(marker="batch-tanda").elements.pop().value = 2
+                user.find(marker="batch-run").click()
+                await user.should_see("Batch Run arrancó", retries=20)
+                trabajos.GESTOR.actual.esperar(10)
+                self.assertEqual((llamadas[0]["tamano_tanda"], llamadas[0]["umbral_mb"]), (2, 150))
+                self.assertFalse(llamadas[0]["borrar_sin_confirmados"])
+                cola = {f["clave"]: f["estado"] for f in batch.leer_cola(self.conexion)}
+                self.assertEqual(cola, {"vercel/ms": "pendiente", "vercel/swr": "pendiente"})
+                await user.should_see("Parado: 2 repo(s) sin terminar → Retomar.", retries=20)
+
+                # Retomar: sigue con la misma cola (no la rearma)
+                user.find(marker="batch-retomar").click()
+                await user.should_see("Batch Run arrancó", retries=20)
+                trabajos.GESTOR.actual.esperar(10)
+                self.assertEqual(len(llamadas), 2)
+
+                # "Todos los pendientes" con una cola sin terminar: pregunta antes de reemplazarla
+                user.find(marker="batch-todos").click()
+                await user.should_see("Hay una cola sin terminar (2 repo(s)).")
+                user.find(marker="batch-reemplazar").click()
+                await user.should_see("Batch Run arrancó", retries=20)
+                trabajos.GESTOR.actual.esperar(10)
+                cola = batch.leer_cola(self.conexion)
+                self.assertEqual(len(cola), 18)                 # los 18 repos del CSV pagan y no están clonados
+                self.assertEqual({f["estado"] for f in cola}, {"pendiente"})
+
+                # Cancelar con el batch parado: lo que falta queda salteado
+                user.find(marker="batch-cancelar").click()
+                await user.should_see("Cola cancelada: 18 repo(s) quedan salteados.")
+                self.assertEqual({f["estado"] for f in batch.leer_cola(self.conexion)}, {"salteado"})
+
+    async def test_confirmado_en_verde(self):
+        base.marcar(self.conexion, ID_SQLI_PY, "confirmado")
+        async with user_simulation(self.web.raiz) as user:
+            await user.open("/")
+            user.find(marker="tabla").trigger("rowClick", [None, {"id": ID_SQLI_PY}])
+            await user.should_see("🟢 confirmado")
+        self.assertEqual(self.web.COLORES_ESTADO["confirmado"], "green-7")
+
     async def test_twilio_orgs_y_no_paga(self):
         from runa import corrida, github_org, scope_h1
         from tests.test_github_org import CSV_TWILIO
@@ -277,13 +343,9 @@ class TestWeb(ConAssistantTemporal, unittest.IsolatedAsyncioTestCase):
                 await user.should_see("Borrados del disco: 1.")
                 self.assertFalse((repos / "vercel__swr").exists())
 
-                # Cerrar programa: resumen, y el botón solo se habilita con el nombre exacto
+                # Cerrar programa: muestra el resumen y confirma con un solo botón
                 user.find(marker="cerrar-programa").click()
                 await user.should_see("Se van a borrar: 1 repos clonados")
-                boton = user.find(marker="cerrar-confirmar").elements.pop()
-                self.assertFalse(boton.enabled)
-                user.find(marker="cerrar-nombre").elements.pop().value = "vercel"
-                self.assertTrue(boton.enabled)
                 user.find(marker="cerrar-confirmar").click()
                 await user.should_see("el programa con su scope")
                 await user.should_see("Todavía no hay programas")

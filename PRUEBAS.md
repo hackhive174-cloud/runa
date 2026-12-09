@@ -770,8 +770,9 @@ Para limpiar todo lo de un programa terminado y pasar al siguiente sin restos. U
          escaneados en la base, N hallazgos, scope (N filas), N reportes HTML".
    - [ ] La casilla "Borrar también los exportados…" viene **destildada**. Al tildarla, el resumen
          suma "N exportados en findings/<P>/".
-   - [ ] El botón rojo "Cerrar programa" está gris hasta que escribís el nombre exacto.
-2. Escribir el nombre → Cerrar programa.
+   - [ ] Debajo dice "No se puede deshacer." y el botón rojo **Cerrar programa** (sin pedir que
+         escribas el nombre).
+2. Cerrar programa.
    - [ ] Aviso "Borrados del disco: N. Base: borrados N hallazgo(s) y el programa con su scope."
    - [ ] El programa desaparece de "Programas guardados" y sus repos de "3. Repos para escanear".
    - [ ] En unos segundos tampoco está en Hallazgos (filtros Programa/Repo y tabla) ni en Mis
@@ -980,6 +981,25 @@ Reiniciá `runa web` → Scope + Run → subí `scopes_for_twilio_at_...csv` →
 .\runa.bat org --programa twilio --org twilio-labs --agregar paste,function-templates
 ```
 - [ ] Un repo que no es de la org → error, no agrega nada.
+
+---
+
+## Extra — Botón "Copiar .md" en el detalle del hallazgo
+
+Arriba a la derecha del panel de detalle hay un botón **Copiar .md**. De un click copia al
+portapapeles el hallazgo entero en Markdown: título, datos (id, archivo, severidad, estado,
+bandeja, regla, repo, mensaje), la Nota IA y el código alrededor (leído del archivo real; si no
+se puede leer, el fragmento guardado con su AVISO). La lógica es pura: `contexto.hallazgo_a_markdown`.
+
+### 1. Tests automáticos
+- [ ] `OK (skipped=1)`, con los tests nuevos de `contexto.hallazgo_a_markdown` (test_revision)
+      y el del botón en el detalle (test_web).
+
+### 2. Web
+Abrí `runa web` → Hallazgos → clic en un hallazgo.
+- [ ] Arriba a la derecha aparece **Copiar .md**.
+- [ ] Apretarlo → aviso "Hallazgo copiado como .md" → pegar en un editor: sale el `.md` completo.
+- [ ] Un hallazgo sin nota IA → el `.md` dice "(sin nota todavía)", no rompe.
 
 ---
 

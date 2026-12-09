@@ -104,6 +104,21 @@ class TestContexto(ConBaseTemporal):
     def test_sin_pendientes(self):
         self.assertIn("No hay hallazgos pendientes", contexto.armar([]))
 
+    def test_hallazgo_a_markdown(self):
+        h = next(x for x in base.listar(self.conexion) if x["id"] == ID_SQLI_PY)
+        md = contexto.hallazgo_a_markdown(h, alrededor=5)
+        self.assertTrue(md.startswith(f"# {h['categoria']} en {h['archivo']}:{h['linea']}"))
+        self.assertIn(f"- **id:** `{ID_SQLI_PY}`", md)
+        self.assertIn("## Nota IA", md)
+        self.assertIn("## Código", md)
+        self.assertIn('>>   19 |     cursor.execute(f"SELECT', md)   # el bug marcado, del archivo real
+
+    def test_hallazgo_a_markdown_sin_nota_ni_carpeta(self):
+        h = dict(base.listar(self.conexion)[0], nota_ia="", carpeta=None)
+        md = contexto.hallazgo_a_markdown(h)
+        self.assertIn("(sin nota todavía)", md)
+        self.assertIn("**AVISO:** sin ruta del repo", md)
+
 
 class TestComandosRevision(ConBaseTemporal):
 

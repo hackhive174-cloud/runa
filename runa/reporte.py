@@ -224,14 +224,18 @@ def sin_falsos_positivos(hallazgos):
     return quedan, len(hallazgos) - len(quedan)
 
 
+def nombre_archivo(nombre_repo=None):
+    """'runa-<repo>.html' (o 'runa-todos.html'). Cada hallazgo tiene el ancla #h-<id> adentro."""
+    return f"runa-{_ancla(nombre_repo.split('@')[0]) if nombre_repo else 'todos'}.html"
+
+
 def escribir(hallazgos, ruta=None, nombre_repo=None, ocultos=0, secundarios=0, bandeja="principal"):
     """Genera el reporte y lo guarda en disco. Devuelve la ruta del archivo.
 
     Por defecto: reportes/runa-<repo>.html (o reportes/runa-todos.html si no hay filtro).
     """
     if ruta is None:
-        nombre = _ancla(nombre_repo.split("@")[0]) if nombre_repo else "todos"
-        ruta = CARPETA_REPORTES / f"runa-{nombre}.html"
+        ruta = CARPETA_REPORTES / nombre_archivo(nombre_repo)
     ruta = Path(ruta)
     ruta.parent.mkdir(parents=True, exist_ok=True)
     titulo = f"runa — {nombre_repo.split('@')[0]}" if nombre_repo else "runa — todos los repos"
@@ -273,7 +277,8 @@ small { color: #7a8396; font-weight: 400; }
 .donde { font-family: Consolas, monospace; font-weight: 700; font-size: 15px; }
 .cat { background: #e8ebf1; padding: 2px 8px; border-radius: 4px; font-size: 13px; }
 .estado { margin-left: auto; font-size: 12px; padding: 2px 8px; border-radius: 10px; border: 1px solid #b9c0ce; color: #5b6478; }
-.estado-confirmado { background: #c62828; color: #fff; border-color: #c62828; }
+.estado-confirmado { background: #2e7d32; color: #fff; border-color: #2e7d32; font-weight: 700; }
+.estado-confirmado::before { content: "🟢 "; }
 .estado-revisado { background: #e3f2fd; color: #1565c0; border-color: #90caf9; }
 .estado-falso-positivo { text-decoration: line-through; }
 .estado-no-paga { background: #eceff1; color: #607d8b; border-color: #b0bec5; }
@@ -283,6 +288,8 @@ small { color: #7a8396; font-weight: 400; }
 .ocultos { font-style: italic; }
 /* Un falso positivo que se muestra (sin --ocultar-fp) queda apagado */
 .hallazgo:has(.estado-falso-positivo), .hallazgo:has(.estado-no-paga) { opacity: .55; }
+/* confirmado = real Y reportable: en VERDE bien visible */
+.hallazgo:has(header .estado-confirmado) { background: #e8f5e9; border-left: 6px solid #2e7d32; }
 .regla { font-size: 13px; color: #5b6478; margin-top: 8px; }
 details { font-size: 13px; color: #5b6478; margin-top: 4px; }
 details ul { margin: 4px 0; }

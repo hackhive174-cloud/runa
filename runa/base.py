@@ -47,6 +47,25 @@ CREATE TABLE IF NOT EXISTS reglas_silenciadas (
     cuando  TEXT
 );
 
+-- Batch Run (runa/batch.py): cola persistente de repos por tandas. Sobrevive a cerrar la web:
+-- lo que no quedó listo / error / salteado se retoma desde donde quedó.
+CREATE TABLE IF NOT EXISTS cola (
+    clave         TEXT PRIMARY KEY,  -- owner/repo
+    owner         TEXT NOT NULL,
+    repo          TEXT NOT NULL,
+    programa      TEXT NOT NULL DEFAULT '',
+    orden         INTEGER NOT NULL DEFAULT 0,   -- en qué orden se tildó / agregó
+    tamano_kb     INTEGER,           -- "size" de la API de GitHub; NULL = todavía no se sabe
+    tanda         INTEGER,           -- 1, 2, ...; NULL = todavía no se armaron las tandas
+    estado        TEXT NOT NULL DEFAULT 'pendiente',
+    motivo        TEXT NOT NULL DEFAULT '',
+    agregado_en   TEXT,
+    empezado_en   TEXT,
+    escaneado_en  TEXT,              -- Semgrep terminó: al retomar no se vuelve a escanear
+    terminado_en  TEXT,
+    actualizado_en TEXT
+);
+
 -- Fase 6b: programas de bug bounty y su scope (de los CSV de HackerOne)
 CREATE TABLE IF NOT EXISTS programas (
     nombre       TEXT PRIMARY KEY,   -- ej: vercel (sale del nombre del CSV, editable)
