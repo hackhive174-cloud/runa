@@ -287,11 +287,50 @@ público del programa, sin datos personales; los tests lo usan).
 
 ---
 
+## Módulos (detalle)
+
+En CLAUDE.md hay una línea por módulo; acá va cómo funciona cada uno por dentro.
+
+- **`ia.py`** — `ia.motor()` lee el motor elegido (preferencias); `ia.revisar` despacha a
+  `ia_local` o a `revisar_claude`; `ia.disponible()` habilita los botones de IA de la web.
+  Camino Claude: `claude -p "/revisar-hallazgos ..."` con `--permission-mode dontAsk`,
+  `--allowedTools` solo de runa + `Edit(./datos/revisiones/**)`, sin variables de API, exige
+  `claude auth status` = claude.ai (flags verificadas en la doc oficial, ver PRUEBAS.md 6c).
+- **`ia_local.py`** — revisión con Ollama en 127.0.0.1. El código decide el tipo de archivo
+  (servicio / CLI / librería por imports y rutas), las fuentes de input remoto y si un real
+  "no paga" (por la regla de Semgrep); el modelo solo dice REAL / FALSO-POSITIVO / DUDOSO, en un
+  JSON con schema que se valida contra enums. Marca con `base.marcar`; la severidad solo se ajusta
+  en los `confirmado`. JSON de auditoría en `datos/revisiones/revision-local-*`. Resultados
+  medidos en PRUEBAS.md.
+- **`preferencias.py`** — `datos/preferencias.json`: motor de IA elegido en la tuerca ⚙ (lo leen
+  web, Run y Batch Run). El modo oscuro va aparte, en `app.storage.general` de NiceGUI (`.nicegui/`).
+- **`reportar.py`** — botón "Generar reporte": `exportar()` + `claude -p "/report-builder ..."` con
+  cwd = assistant; solo puede escribir `Edit(./findings/<P>/runa-*/report.md)`, sin Bash ni red;
+  no pisa report.md salvo "rehacer".
+- **`trabajos.py`** — un trabajo a la vez en segundo plano, log + Cancelar que mata el proceso;
+  `GESTOR` único para toda la web.
+- **`bandejas.py`** — principal / secundaria según la metadata de la regla + historial por regla +
+  silenciado; la bandeja se calcula al leer, no se guarda.
+- **`limpieza.py`** — Cerrar programa / Borrar repo: plan → resumen → borrar; solo adentro de
+  `repos/`, `reportes/`, `datos/` y `findings/<P>/runa-*`; si falla el disco la base no se toca;
+  la base va en una transacción.
+- **`github_org.py`** — API pública de GitHub: repos de una org, solo lectura, User-Agent genérico.
+- **`base.py`** — SQLite, migra sola las columnas nuevas. Tablas: `hallazgos`, `programas`,
+  `scope`, `reglas_silenciadas`, `cola`. Severidad ajustada (`severidad_ajustada = 1`), `estado` y
+  `nota_ia` no se pisan al re-escanear.
+- **`contexto.py`** — Markdown para la IA; `runa contexto` muestra el "Alcance según el scope"
+  (instruction del CSV).
+- **Ejemplos reales de CSV** (los usan los tests): `ejemplos/scopes_vercel.csv`,
+  `ejemplos/scopes_twilio.csv` (sin esquema, orgs enteras y un repo que no paga) y
+  `ejemplos/scopes_netflix.csv` (repos como OTHER, URL en instruction).
+
+---
+
 ## Fuera de alcance (por ahora)
 
 - Análisis que ejecuta el código (DAST) — eso es mirador.
 - Motor de reglas propio (usamos Semgrep).
-- IA por API (la IA es Claude Code con la suscripción: skill o `claude -p`).
+- IA por API (la IA es Claude Code con la suscripción —skill o `claude -p`— o un modelo local de Ollama).
 - Web expuesta a la red: la web de runa es solo `127.0.0.1`.
 - Soporte de todos los lenguajes desde el día 1 (arrancar por los que Semgrep ya
   cubre fuerte: JS/TS, Python, Java).
