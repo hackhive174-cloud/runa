@@ -167,7 +167,7 @@ varios archivos; si hace falta, un link):
 | Pasos de prueba manual, resultados medidos, dudas | PRUEBAS.md (una sección "Extra — ..." por mejora) |
 | Cómo funciona una función por dentro | El docstring / comentarios del propio código |
 | Cómo razona la IA de Claude | `.claude/skills/revisar-hallazgos/SKILL.md` |
-| Presentación pública (qué es, instalar, uso rápido) para quien llega desde GitHub | README.md (corto; si cambia un comando o requisito visible, actualizarlo) |
+| Presentación pública para quien llega desde GitHub (qué es, instalar, uso, comandos) | README.md (inglés) **y** README.es.md (español), siempre los dos iguales, con la misma estructura que los de mirador. Si cambia un comando, requisito o funcionalidad visible, actualizar ambos |
 
 CLAUDE.md se carga **entero en cada sesión**: tiene que quedar corto. Nada de explicaciones largas
 ahí; si un renglón pasa de una o dos líneas, el detalle va a SPEC.md.
