@@ -30,10 +30,16 @@ class TestWeb(ConAssistantTemporal, unittest.IsolatedAsyncioTestCase):
         self.anteriores = (web._RUTA_BASE, web._CARPETA_ASSISTANT)
         web._RUTA_BASE, web._CARPETA_ASSISTANT = self.ruta_base, self.assistant
         # NiceGUI solo resetea bien su estado entre simulaciones si cree que corre bajo pytest
+        # La tuerca guarda el motor de IA en un archivo: en los tests, uno temporal (nunca datos/ real)
+        from runa import preferencias
+        self.ruta_pref_anterior = preferencias.RUTA
+        preferencias.RUTA = self.carpeta_tmp / "preferencias.json"
         self.tenia_pytest = "PYTEST_CURRENT_TEST" in os.environ
         os.environ.setdefault("PYTEST_CURRENT_TEST", "runa-unittest")
 
     def tearDown(self):
+        from runa import preferencias
+        preferencias.RUTA = self.ruta_pref_anterior
         self.web._RUTA_BASE, self.web._CARPETA_ASSISTANT = self.anteriores
         if not self.tenia_pytest:
             os.environ.pop("PYTEST_CURRENT_TEST", None)
@@ -77,12 +83,33 @@ class TestWeb(ConAssistantTemporal, unittest.IsolatedAsyncioTestCase):
         from nicegui import app
         async with user_simulation(self.web.raiz) as user:
             await user.open("/")
+            user.find(marker="configuracion").click()            # está adentro de la tuerca
             switch = user.find(marker="modo-oscuro").elements.pop()
             self.assertFalse(switch.value)
             switch.value = True
             self.assertTrue(app.storage.general["modo_oscuro"])
             switch.value = False
             self.assertFalse(app.storage.general["modo_oscuro"])
+
+    async def test_tuerca_motor_ia_se_guarda(self):
+        from runa import ia, preferencias
+        with mock.patch.object(ia, "disponible", return_value=(True, "")):
+            async with user_simulation(self.web.raiz) as user:
+                await user.open("/")
+                await user.should_see("IA: modelo local")            # por defecto: local
+                user.find(marker="configuracion").click()
+                radio = user.find(marker="motor-ia").elements.pop()
+                self.assertEqual(radio.value, "local")
+                radio.value = "claude"
+                await user.should_see("Motor de IA: Claude")
+                self.assertEqual(preferencias.motor_ia(), "claude")
+                self.assertEqual(ia.motor(), "claude")
+            # Se recuerda: otra visita arranca con Claude
+            async with user_simulation(self.web.raiz) as user:
+                await user.open("/")
+                await user.should_see("IA: Claude")
+                user.find(marker="configuracion").click()
+                self.assertEqual(user.find(marker="motor-ia").elements.pop().value, "claude")
 
     async def test_filtro_bandeja(self):
         # Un hallazgo con confianza LOW: por defecto (bandeja principal) no se ve, pero se avisa
@@ -355,7 +382,7 @@ class TestWeb(ConAssistantTemporal, unittest.IsolatedAsyncioTestCase):
 
     async def test_boton_ia_deshabilitado_sin_claude(self):
         from runa import config, ia
-        with mock.patch.object(config, "IA_MOTOR", "claude"), mock.patch.object(ia, "ruta_claude", return_value=None):
+        with mock.patch.object(ia, "motor", return_value="claude"), mock.patch.object(ia, "ruta_claude", return_value=None):
             async with user_simulation(self.web.raiz) as user:
                 await user.open("/")
                 await user.should_see("Revisar con IA: corré la skill desde VS Code")

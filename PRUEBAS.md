@@ -1062,9 +1062,9 @@ etflix__atlas`.
 
 ## Extra — Revisión IA local con Ollama (sin gastar cuota de Claude)
 
-`config.IA_MOTOR = "local"` (por defecto): "Revisar con IA" en la web, la IA del Run y la del Batch
-Run, y el comando nuevo `runa revisar`, usan **Ollama en 127.0.0.1** con `qwen2.5-coder:7b`
-(`runa/ia_local.py`) en vez de `claude -p`. Con `IA_MOTOR = "claude"` vuelve todo como antes.
+Por defecto, "Revisar con IA" en la web, la IA del Run y la del Batch Run, y el comando nuevo
+`runa revisar`, usan **Ollama en 127.0.0.1** con `qwen2.5-coder:7b` (`runa/ia_local.py`) en vez de
+`claude -p`. Se cambia en la **tuerca ⚙** de la web (ver "Tuerca de Configuración" abajo).
 "Generar reporte" sigue con Claude.
 
 ### 1. Tests automáticos
@@ -1107,6 +1107,34 @@ la regla 6 (debug, CSRF, headers, cookies, Actions sin pinear, dependencias → 
 - **Velocidad:** ~1,5 min por hallazgo en CPU. Un Batch Run de muchos repos tarda horas (pero no
   se corta por límite de uso). Un modelo más grande (14B) sería más preciso y ~2x más lento.
 - **Las notas tienen "IA local (qwen2.5-coder:7b)"** en la primera línea, para distinguirlas de las de Claude.
+
+---
+
+## Extra — Tuerca de Configuración (modo oscuro + motor de IA)
+
+El interruptor "Modo oscuro" del encabezado se reemplazó por una **tuerca ⚙** que abre
+"Configuración": modo oscuro y **motor de la IA** (Modelo local (Ollama) / Claude). Las dos cosas se
+recuerdan: el modo oscuro en `.nicegui/` (como antes) y el motor en `datos/preferencias.json` (lo leen
+también el Run y el Batch Run). Sin elegir nada: modelo local. Al lado de la tuerca se ve "IA: modelo
+local" o "IA: Claude".
+
+### 1. Tests automáticos
+`test_preferencias.py` y en `test_web.py`: `test_modo_oscuro`, `test_tuerca_motor_ia_se_guarda`.
+
+### 2. Web
+- [ ] `.\runa.bat web` → arriba a la derecha "IA: modelo local" y la tuerca. Ya no está el switch suelto.
+- [ ] Tuerca → Modo oscuro → se oscurece; cerrar la web y volver a abrir → sigue oscuro.
+- [ ] Tuerca → Claude → aviso "Motor de IA: Claude… Guardado", arriba dice "IA: Claude". Recargar
+      (F5): "Revisar con IA" ahora depende de `claude` en el PATH (no de Ollama).
+- [ ] Cerrar la web (Ctrl+C) y volver a abrir → sigue en Claude. `datos\preferencias.json` tiene
+      `"ia_motor": "claude"`.
+- [ ] Volver a "Modelo local" con Ollama cerrado → el aviso dice "Ojo: Ollama no está corriendo".
+
+### Dudas de esta mejora
+- **Hay que recargar la página** para que el botón "Revisar con IA" y la casilla del Run se
+  habiliten/deshabiliten según el motor nuevo (se calculan al dibujar la página). Lo dice el aviso.
+- **`runa revisar` (consola) usa siempre el modelo local**, elija lo que elija la tuerca: es el
+  comando del modelo local. Para Claude en la consola sigue estando `/revisar-hallazgos` en VS Code.
 
 ---
 

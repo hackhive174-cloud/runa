@@ -25,8 +25,8 @@ os.environ.setdefault("NICEGUI_STORAGE_PATH", str(RAIZ / ".nicegui"))
 
 from nicegui import app, run as nicegui_run, ui  # noqa: E402
 
-from runa import (batch, bandejas, base, contexto, corrida, github_org, ia, limpieza, panel, reportar, reporte,
-                  scope_h1, trabajos)
+from runa import (batch, bandejas, base, contexto, corrida, github_org, ia, limpieza, panel, preferencias, reportar,
+                  reporte, scope_h1, trabajos)
 from runa.config import PUERTO_WEB, TANDA_TAMANO, TANDA_UMBRAL_MB
 
 # Rutas: las fija iniciar() (None = las de siempre: datos/runa.db y ../bug-bounty-assistant).
@@ -105,7 +105,7 @@ def _pestana_hallazgos():
         ui.button("Recargar", icon="refresh", on_click=lambda: recargar(forzar=True)).props("flat")
         ui.button("Limpiar", icon="delete_sweep", color="red",
                   on_click=lambda: limpiar()).props("flat").mark("limpiar")
-        # 6c: Revisar con IA (motor de config.IA_MOTOR: Ollama local o claude -p). Si no se puede: deshabilitado.
+        # 6c: Revisar con IA (motor elegido en la tuerca: Ollama local o claude -p). Si no se puede: deshabilitado.
         boton_ia = ui.button("Revisar con IA", icon="psychology",
                              on_click=lambda: revisar_con_ia()).mark("revisar-ia")
         ia_ok, ia_motivo = ia.disponible()
@@ -221,7 +221,7 @@ def _pestana_hallazgos():
         dialogo.open()
 
     def revisar_con_ia():
-        """Revisión IA (Ollama local o claude -p, según config.IA_MOTOR) de los 'nuevo' del filtro actual.
+        """Revisión IA (Ollama local o claude -p, según la tuerca de Configuración) de los 'nuevo' del filtro actual.
         Bandeja principal: solo esa. Secundaria o todas: la IA revisa las dos (se pidió explícitamente)."""
         repo = None if f_repo.value == "(todos)" else f_repo.value
         severidades = list(f_sev.value or [])
@@ -1007,13 +1007,10 @@ def raiz():
             ui.tab("scope", "Scope + Run")
             ui.tab("reportes", "Mis reportes")
         ui.space()
-
-        def cambiar_modo(e):
-            oscuro.value = e.value
-            app.storage.general["modo_oscuro"] = bool(e.value)
-
-        ui.switch("Modo oscuro", value=oscuro.value, on_change=cambiar_modo) \
-            .props("dense color=white keep-color").classes("text-sm").mark("modo-oscuro")
+        ui.label().bind_text_from(_MOTOR_VISIBLE, "texto").classes("text-xs opacity-80").mark("motor-ia-actual")
+        ui.button(icon="settings", on_click=lambda: dialogo.open()).props("flat round color=white") \
+            .tooltip("Configuración").mark("configuracion")
+    dialogo = _dialogo_configuracion(oscuro)
     with ui.tab_panels(pestanas, value="hallazgos").classes("w-full"):
         with ui.tab_panel("hallazgos"):
             _pestana_hallazgos()
@@ -1021,6 +1018,47 @@ def raiz():
             _pestana_scope()
         with ui.tab_panel("reportes"):
             _pestana_reportes()
+
+
+# Lo que muestra el encabezado ("IA: local"); se actualiza al cambiar el motor en la tuerca
+_MOTOR_VISIBLE = {"texto": ""}
+
+
+def _texto_motor():
+    return "IA: " + ("modelo local" if ia.motor() == "local" else "Claude")
+
+
+def _dialogo_configuracion(oscuro):
+    """La tuerca: modo oscuro (app.storage.general, solo de la web) y motor de la IA
+    (datos/preferencias.json: lo respetan también el Run y el Batch Run). Los dos se recuerdan."""
+    _MOTOR_VISIBLE["texto"] = _texto_motor()
+
+    def cambiar_modo(e):
+        oscuro.value = e.value
+        app.storage.general["modo_oscuro"] = bool(e.value)
+
+    def cambiar_motor(e):
+        if e.value == ia.motor():
+            return
+        preferencias.guardar_motor_ia(e.value)
+        _MOTOR_VISIBLE["texto"] = _texto_motor()
+        ok, motivo = ia.disponible()
+        aviso = "" if ok else f" Ojo: {motivo}."
+        ui.notify(f"Motor de IA: {preferencias.MOTORES[e.value]}. Guardado.{aviso} Recargá la página "
+                  "para que los botones de IA lo tomen.", type="positive" if ok else "warning", multi_line=True)
+
+    with ui.dialog() as dialogo, ui.card().classes("min-w-96"):
+        ui.label("Configuración").classes("text-lg font-bold")
+        ui.switch("Modo oscuro", value=oscuro.value, on_change=cambiar_modo).mark("modo-oscuro")
+        ui.separator()
+        ui.label("Motor de la IA (Revisar con IA, Run y Batch Run)").classes("text-sm font-medium")
+        ui.radio(preferencias.MOTORES, value=ia.motor(), on_change=cambiar_motor).mark("motor-ia")
+        ui.label("Local: Ollama en esta PC, sin gastar cuota (más lento; mirá los confirmados antes de "
+                 "exportar). Claude: la skill revisar-hallazgos con tu suscripción. "
+                 "\"Generar reporte\" usa siempre Claude.").classes("text-xs text-gray-500")
+        with ui.row().classes("w-full justify-end"):
+            ui.button("Cerrar", on_click=dialogo.close).props("flat")
+    return dialogo
 
 
 def iniciar(ruta_base=None, puerto=PUERTO_WEB, abrir=True):

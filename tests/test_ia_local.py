@@ -248,7 +248,7 @@ class TestMotor(ConBaseTemporal):
             llamadas.append((repo, ruta_base, bandeja))
             return {"revisados": 3, "por_estado": {}, "archivo": None}
 
-        with mock.patch.object(config, "IA_MOTOR", "local"), \
+        with mock.patch.object(ia, "motor", return_value="local"), \
                 mock.patch.object(ia_local, "disponible", return_value=(True, "")), \
                 mock.patch.object(ia_local, "revisar", falso):
             resultado = ia.revisar(CtxFalso(), repo="r", ruta_base=self.ruta_base)
@@ -256,7 +256,7 @@ class TestMotor(ConBaseTemporal):
         self.assertEqual((resultado["subtype"], resultado["is_error"], resultado["revisados"]), ("success", False, 3))
 
     def test_sin_ollama_es_error_de_ia(self):
-        with mock.patch.object(config, "IA_MOTOR", "local"), \
+        with mock.patch.object(ia, "motor", return_value="local"), \
                 mock.patch.object(ia_local, "disponible", return_value=(False, "Ollama no está corriendo")):
             with self.assertRaises(ia.ErrorIA):
                 ia.revisar(CtxFalso())

@@ -32,9 +32,10 @@ Hermana de **mirador** (`..\mirador`, clon de Burp), pero separada:
 - **Motor: Semgrep.** NO escribir un analizador propio con regex.
 - **La IA NO es por API**: es un skill de Claude Code que lee los hallazgos de la base.
   Se corre a mano en VS Code o desde la web con `claude -p` (suscripción del usuario).
-- **IA local (por defecto, `config.IA_MOTOR = "local"`):** la revisión de la web / Run / Batch y
-  `runa revisar` usan un modelo de **Ollama en 127.0.0.1** (`ia_local.py`) para no gastar cuota.
-  `IA_MOTOR = "claude"` vuelve a `claude -p`. "Generar reporte" siempre usa Claude.
+- **IA local (por defecto):** la revisión de la web / Run / Batch y `runa revisar` usan un modelo
+  de **Ollama en 127.0.0.1** (`ia_local.py`) para no gastar cuota. Se cambia a Claude (`claude -p`)
+  en la **tuerca ⚙ de la web** (se guarda en `datos/preferencias.json`; sin elegir nada vale
+  `config.IA_MOTOR = "local"`). "Generar reporte" siempre usa Claude.
 - **Salida:** SQLite + reporte HTML que se abre solo en el navegador.
 - **Web (Fase 6):** NiceGUI, solo `127.0.0.1`, **misma `datos/runa.db`** que la CLI. La web
   no tiene lógica propia: llama a las mismas funciones que la CLI (por eso toda lógica nueva,
@@ -119,7 +120,8 @@ scope de HackerOne, pura) · `trabajos.py` (un trabajo a la vez en segundo plano
 mata el proceso; `GESTOR` único) · `corrida.py` (botón Run: clonar/actualizar + escanear) ·
 `ia_local.py` (revisión con Ollama en localhost: clasifica el repo, un JSON con schema por hallazgo,
 valida contra enums y marca con `base.marcar`; JSON de auditoría en `datos/revisiones/revision-local-*`) ·
-`ia.py` (`ia.revisar` elige el motor según `config.IA_MOTOR`; `ia.disponible()` para la web; botón "Revisar con IA": `claude -p "/revisar-hallazgos ..."` con `--permission-mode dontAsk`,
+`preferencias.py` (datos/preferencias.json: motor de IA elegido en la tuerca; el modo oscuro va en
+app.storage de NiceGUI) · `ia.py` (`ia.motor()` / `ia.revisar` elige el motor según preferencias; `ia.disponible()` para la web; botón "Revisar con IA": `claude -p "/revisar-hallazgos ..."` con `--permission-mode dontAsk`,
 `--allowedTools` solo de runa + `Edit(./datos/revisiones/**)`, sin variables de API, exige
 `claude auth status` = claude.ai; flags verificadas en la doc oficial, ver PRUEBAS.md 6c) ·
 `reportar.py` (botón "Generar reporte": `exportar()` + `claude -p "/report-builder ..."` con cwd = assistant,

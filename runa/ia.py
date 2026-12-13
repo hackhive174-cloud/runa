@@ -28,7 +28,7 @@ import os
 import shutil
 from pathlib import Path
 
-from runa import config, ia_local
+from runa import config, ia_local, preferencias
 from runa.config import RAIZ
 
 # Cómo llama la skill a runa (Bash de Claude Code en Windows = Git Bash)
@@ -240,10 +240,16 @@ def correr_claude(ctx, comando, cwd, entorno):
     return estado["resultado"]
 
 
+def motor():
+    """'local' o 'claude': lo elegido en la tuerca de Configuración (datos/preferencias.json);
+    si no se eligió nada, config.IA_MOTOR."""
+    return preferencias.motor_ia()
+
+
 def disponible():
-    """(True, "") si se puede revisar con el motor de config.IA_MOTOR; si no, (False, motivo).
+    """(True, "") si se puede revisar con el motor elegido (motor()); si no, (False, motivo).
     Lo usa la web para habilitar "Revisar con IA", la casilla del Run y la IA del Batch Run."""
-    if config.IA_MOTOR == "local":
+    if motor() == "local":
         return ia_local.disponible()
     if ruta_claude():
         return True, ""
@@ -251,12 +257,12 @@ def disponible():
 
 
 def revisar(ctx, repo=None, severidades=None, carpetas=(), ruta_base=None, bandeja="principal"):
-    """Revisión IA de los 'nuevo' con el motor elegido en config.IA_MOTOR (local u claude).
+    """Revisión IA de los 'nuevo' con el motor elegido (motor(): local o claude).
 
     La llaman el botón "Revisar con IA", el Run (corrida.py) y el Batch Run. Con el motor local
     devuelve un evento con la misma forma que el `result` de Claude (lo lee batch._fallo_de_ia).
     """
-    if config.IA_MOTOR != "local":
+    if motor() != "local":
         return revisar_claude(ctx, repo, severidades, carpetas, ruta_base, bandeja)
     ok, motivo = ia_local.disponible()
     if not ok:
