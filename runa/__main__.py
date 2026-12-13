@@ -8,6 +8,7 @@
     runa reporte [--ocultar-fp] ...        regenera el reporte HTML desde la base y lo abre
     runa contexto [--estado nuevo] ...     hallazgos + código alrededor, para la revisión IA (Fase 4)
     runa aplicar <revision.json>           aplica las decisiones de la revisión IA a la base
+    runa revisar [--repo R] [--modelo M]   revisión IA con el modelo LOCAL (Ollama), sin gastar cuota de Claude
     runa exportar --programa P [--repo R]  confirmados -> findings/<P>/ del bug-bounty-assistant
     runa web [--puerto N] [--no-abrir]     web local (NiceGUI) en 127.0.0.1, misma base
     runa org --programa P [--org O [--agregar a,b | --todos]]
@@ -24,7 +25,8 @@ import webbrowser
 from runa import bandejas, base, contexto, escaneo, exportar, hallazgos, reporte, scope_h1
 from runa.config import EXCLUIR_RUIDO
 
-SUBCOMANDOS = ("listar", "marcar", "reporte", "contexto", "aplicar", "exportar", "web", "borrar", "reglas", "org")
+SUBCOMANDOS = ("listar", "marcar", "reporte", "contexto", "aplicar", "revisar", "exportar", "web", "borrar", "reglas",
+              "org")
 
 
 def _consola_utf8():
@@ -288,6 +290,51 @@ def comando_aplicar(argumentos):
         conexion.close()
     print(f"\n  {len(decisiones) - errores} aplicada(s), {errores} con error.")
     return 1 if errores else 0
+
+
+# ---------------------------------------------------------------- revisar con IA local
+
+class _ConsolaCtx:
+    """Lo mínimo de trabajos.Contexto para correr ia_local.revisar desde la consola (Ctrl+C corta)."""
+
+    def log(self, texto):
+        print(texto, flush=True)
+
+    def chequear(self):
+        pass
+
+
+def comando_revisar(argumentos):
+    from runa import config, ia_local
+    parser = argparse.ArgumentParser(
+        prog="runa revisar",
+        description="Revisión IA de los hallazgos 'nuevo' con un modelo LOCAL de Ollama (no usa la cuota "
+                    "de Claude). Marca estado + nota_ia igual que /revisar-hallazgos.")
+    parser.add_argument("--repo", help="solo los hallazgos de este repo (nombre de carpeta)")
+    parser.add_argument("--severidad", help="ej: crítica,alta")
+    parser.add_argument("--id", help="solo estos ids (o comienzos), separados por coma")
+    _arg_bandeja(parser, bandejas.PRINCIPAL, "La secundaria es el ruido (audit, LOW, silenciadas).")
+    parser.add_argument("--modelo", default=config.MODELO_LOCAL,
+                        help=f"modelo de Ollama (por defecto {config.MODELO_LOCAL})")
+    parser.add_argument("--base", help="ruta de la base SQLite (por defecto datos/runa.db)")
+    args = parser.parse_args(argumentos)
+
+    severidades = _lista_de(args.severidad)
+    _validar(severidades, hallazgos.SEVERIDADES, "severidad")
+    ok, motivo = ia_local.disponible(args.modelo)
+    if not ok:
+        print(f"ERROR: IA local: {motivo}.", file=sys.stderr)
+        return 2
+    try:
+        resumen = ia_local.revisar(_ConsolaCtx(), args.repo, severidades, args.base, args.bandeja,
+                                   modelo=args.modelo, ids=_lista_de(args.id))
+    except ia_local.ErrorIALocal as error:
+        print(f"ERROR: {error}", file=sys.stderr)
+        return 2
+    except KeyboardInterrupt:
+        print("\nCortado. Lo ya revisado quedó guardado en la base.", file=sys.stderr)
+        return 130
+    return 0
 
 
 # ---------------------------------------------------------------- exportar (Fase 5)
@@ -565,7 +612,7 @@ def main(argumentos=None):
     if argumentos and argumentos[0] in SUBCOMANDOS:
         comando = {"listar": comando_listar, "marcar": comando_marcar,
                    "reporte": comando_reporte, "contexto": comando_contexto,
-                   "aplicar": comando_aplicar, "exportar": comando_exportar,
+                   "aplicar": comando_aplicar, "revisar": comando_revisar, "exportar": comando_exportar,
                    "web": comando_web, "borrar": comando_borrar,
                    "reglas": comando_reglas, "org": comando_org}[argumentos[0]]
         return comando(argumentos[1:])

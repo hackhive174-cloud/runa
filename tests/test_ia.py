@@ -135,7 +135,7 @@ class TestRevisarConClaudeFalso(unittest.TestCase):
         with mock.patch.object(ia, "ruta_claude", return_value="claude"), \
                 mock.patch.object(ia, "_auth_status", return_value=suscripcion), \
                 mock.patch.object(ia, "armar_comando", return_value=[sys.executable, str(script)]):
-            t = trabajos.Gestor().lanzar("ia", lambda ctx: ia.revisar(ctx, repo="ms"))
+            t = trabajos.Gestor().lanzar("ia", lambda ctx: ia.revisar_claude(ctx, repo="ms"))
             t.esperar(30)
         return t
 
@@ -157,7 +157,7 @@ class TestRevisarConClaudeFalso(unittest.TestCase):
 
     def test_sin_claude_en_el_path(self):
         with mock.patch.object(ia, "ruta_claude", return_value=None):
-            t = trabajos.Gestor().lanzar("ia", lambda ctx: ia.revisar(ctx))
+            t = trabajos.Gestor().lanzar("ia", lambda ctx: ia.revisar_claude(ctx))
             t.esperar(10)
         self.assertEqual(t.estado, trabajos.ERROR)
         self.assertIn("corré la skill desde VS Code", t.texto_log())

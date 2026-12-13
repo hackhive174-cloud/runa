@@ -1060,6 +1060,56 @@ etflix__atlas`.
 
 ---
 
+## Extra — Revisión IA local con Ollama (sin gastar cuota de Claude)
+
+`config.IA_MOTOR = "local"` (por defecto): "Revisar con IA" en la web, la IA del Run y la del Batch
+Run, y el comando nuevo `runa revisar`, usan **Ollama en 127.0.0.1** con `qwen2.5-coder:7b`
+(`runa/ia_local.py`) en vez de `claude -p`. Con `IA_MOTOR = "claude"` vuelve todo como antes.
+"Generar reporte" sigue con Claude.
+
+### 1. Tests automáticos
+```powershell
+.\.venv\Scripts\python.exe -X utf8 -m unittest discover -s tests -t . -v      # sin Ollama
+$env:RUNA_TEST_OLLAMA=1                                                       # con el modelo real (~13 min)
+.\.venv\Scripts\python.exe -X utf8 -u -m unittest tests.test_ia_local.TestPuntaAPuntaOllama -v
+```
+
+### 2. Consola
+- [ ] Ollama abierto: `.\runa.bat objetivo-vulnerable` y después `.\runa.bat revisar --bandeja todas`
+      → una línea por hallazgo, `-> confirmado / no-paga / falso-positivo`, y al final el JSON en
+      `datos\revisiones\revision-local-*.json`.
+- [ ] Ollama cerrado: `.\runa.bat revisar` → "ERROR: IA local: Ollama no está corriendo".
+- [ ] `--modelo algo:inexistente` → "falta el modelo: corré `ollama pull ...`".
+
+### 3. Web
+- [ ] Con Ollama abierto: "Revisar con IA" habilitado; el log muestra `[n/N] id regla en archivo:línea`.
+- [ ] Con Ollama cerrado (recargar la página): botón deshabilitado con "Ollama no está corriendo".
+
+### Resultados medidos (2026-12-13, i7-1165G7, 16 GB, sin GPU, 8 hallazgos de objetivo-vulnerable)
+
+| Prueba | Tiempo | Bugs plantados detectados | Qué falló |
+|---|---|---|---|
+| 1ª: todas las reglas de la skill en el prompt, el modelo clasifica el repo | 14,5 min | 1 de 5 | Clasificó Flask + Express como "CLI" → todo "input del propio usuario" → falso positivo |
+| 2ª: tipo de archivo y fuentes de input detectados por código, prompt corto | 14,7 min | 5 de 5 reales, pero 4 en `no-paga` | "¿lo paga?" con motivos sin sentido |
+| 3ª: el modelo solo dice REAL / FP / DUDOSO; `no-paga` lo decide la regla de Semgrep | **13 min (~97 s c/u)** | **5 de 5 `confirmado`** | `SECRET_KEY` de Flask quedó falso positivo (discutible); severidades movidas sin motivo → ahora solo se ajustan en los `confirmado` |
+
+Lo que hace el código y no el modelo (lección de las pruebas): tipo de archivo (servicio /
+CLI / librería por imports y rutas), fuentes de input remoto (`request.args`, `req.query`...) y
+la regla 6 (debug, CSRF, headers, cookies, Actions sin pinear, dependencias → `no-paga`).
+
+### Dudas de esta mejora
+- **Es una prueba chica.** 8 hallazgos plantados y obvios. En repos reales (librerías grandes,
+  monorepos, lógica repartida en varios archivos) el modelo de 7B solo ve ±20 líneas y no puede
+  salir a buscar como Claude: esperar más DUDOSO y más errores. **Los `confirmado` de la IA local
+  hay que mirarlos (o pasarlos por `/revisar-hallazgos`) antes de exportar.**
+- **Scope:** las exclusiones del CSV de HackerOne no se aplican solas (el modelo ve el texto, pero
+  no se le confía). Un `confirmado` fuera de alcance hay que pasarlo a `no-paga` a mano.
+- **Velocidad:** ~1,5 min por hallazgo en CPU. Un Batch Run de muchos repos tarda horas (pero no
+  se corta por límite de uso). Un modelo más grande (14B) sería más preciso y ~2x más lento.
+- **Las notas tienen "IA local (qwen2.5-coder:7b)"** en la primera línea, para distinguirlas de las de Claude.
+
+---
+
 ## Dudas / pendientes anotados
 
 - **OneDrive:** el SPEC recomienda que runa viva fuera de OneDrive. Hoy está en

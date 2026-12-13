@@ -105,12 +105,13 @@ def _pestana_hallazgos():
         ui.button("Recargar", icon="refresh", on_click=lambda: recargar(forzar=True)).props("flat")
         ui.button("Limpiar", icon="delete_sweep", color="red",
                   on_click=lambda: limpiar()).props("flat").mark("limpiar")
-        # 6c: Revisar con IA (claude -p con la suscripción). Sin claude en el PATH: deshabilitado.
+        # 6c: Revisar con IA (motor de config.IA_MOTOR: Ollama local o claude -p). Si no se puede: deshabilitado.
         boton_ia = ui.button("Revisar con IA", icon="psychology",
                              on_click=lambda: revisar_con_ia()).mark("revisar-ia")
-        if not ia.ruta_claude():
+        ia_ok, ia_motivo = ia.disponible()
+        if not ia_ok:
             boton_ia.disable()
-            ui.label(f"Revisar con IA: {ia.MENSAJE_SIN_CLAUDE}").classes("text-xs text-red-700").mark("sin-claude")
+            ui.label(f"Revisar con IA: {ia_motivo}").classes("text-xs text-red-700").mark("sin-claude")
     lbl_resumen = ui.label().classes("text-sm text-gray-600")
     ui.label("Programas: los CSV importados en Scope + Run y los scope del bug-bounty-assistant.") \
         .classes("text-xs text-gray-500")
@@ -220,7 +221,7 @@ def _pestana_hallazgos():
         dialogo.open()
 
     def revisar_con_ia():
-        """Lanza la skill revisar-hallazgos con claude -p sobre los 'nuevo' del filtro actual.
+        """Revisión IA (Ollama local o claude -p, según config.IA_MOTOR) de los 'nuevo' del filtro actual.
         Bandeja principal: solo esa. Secundaria o todas: la IA revisa las dos (se pidió explícitamente)."""
         repo = None if f_repo.value == "(todos)" else f_repo.value
         severidades = list(f_sev.value or [])
@@ -488,10 +489,11 @@ def _pestana_scope():
                 # Flujo de a un repo: escanear y revisar con IA cada uno antes de pasar al siguiente
                 casilla = ui.checkbox("Revisar con IA después de cada repo").bind_value(opciones_run, "revisar") \
                     .mark("run-revisar")
-                if not ia.ruta_claude():
+                ia_ok, ia_motivo = ia.disponible()
+                if not ia_ok:
                     casilla.disable()
                     opciones_run["revisar"] = False
-                    ui.label(f"(IA: {ia.MENSAJE_SIN_CLAUDE})").classes("text-xs text-orange-8")
+                    ui.label(f"(IA: {ia_motivo})").classes("text-xs text-orange-8")
             ui.label("Semgrep saltea ejemplos, docs y tests (casi nunca pagan). Recomendado: de a 1-3 repos.") \
                 .classes("text-xs text-gray-500")
             # Batch Run: muchos repos solos, por tandas (chicos primero), con IA entre tandas
@@ -750,7 +752,7 @@ def _trabajo_batch():
 
 def _lanzar_batch():
     """Arranca (o retoma) el Batch Run con la cola que está en runa.db."""
-    revisar = ia.ruta_claude() is not None
+    revisar, ia_motivo = ia.disponible()
     o = dict(_OPCIONES_BATCH)
     ruta_base = _RUTA_BASE
     try:
@@ -761,7 +763,7 @@ def _lanzar_batch():
         ui.notify(str(error), type="warning")
         return
     if not revisar:
-        ui.notify(f"Sin `claude` en el PATH: el batch solo escanea ({ia.MENSAJE_SIN_CLAUDE}).", type="warning")
+        ui.notify(f"Sin IA: el batch solo escanea ({ia_motivo}).", type="warning")
     ui.notify("Batch Run arrancó. Mirá el panel Batch Run.")
 
 

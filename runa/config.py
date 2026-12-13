@@ -42,6 +42,16 @@ CARPETA_ASSISTANT = RAIZ.parent / "bug-bounty-assistant"
 TANDA_TAMANO = 3
 TANDA_UMBRAL_MB = 150
 
+# Revisión IA (capa 2): "local" = modelo de Ollama en esta PC (runa/ia_local.py, sin cuota ni límite)
+# o "claude" = la skill revisar-hallazgos con `claude -p` y la suscripción (runa/ia.py).
+# "Generar reporte" (report-builder del assistant) sigue siempre con Claude.
+IA_MOTOR = "local"
+# Ollama SOLO en esta máquina: el código de los repos escaneados no sale de la PC.
+OLLAMA_URL = "http://127.0.0.1:11434"
+MODELO_LOCAL = "qwen2.5-coder:7b"
+IA_LOCAL_TIMEOUT = 600     # segundos por pregunta (sin GPU, la primera carga el modelo y tarda)
+IA_LOCAL_CTX = 8192        # tokens de contexto: reglas + ±20 líneas de código entran holgadas
+
 # Puerto de la web local (Fase 6): http://127.0.0.1:PUERTO_WEB
 # (mirador usa 8080 y 8081; runa va aparte para poder tener las dos abiertas)
 PUERTO_WEB = 8090

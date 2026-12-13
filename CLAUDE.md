@@ -32,6 +32,9 @@ Hermana de **mirador** (`..\mirador`, clon de Burp), pero separada:
 - **Motor: Semgrep.** NO escribir un analizador propio con regex.
 - **La IA NO es por API**: es un skill de Claude Code que lee los hallazgos de la base.
   Se corre a mano en VS Code o desde la web con `claude -p` (suscripción del usuario).
+- **IA local (por defecto, `config.IA_MOTOR = "local"`):** la revisión de la web / Run / Batch y
+  `runa revisar` usan un modelo de **Ollama en 127.0.0.1** (`ia_local.py`) para no gastar cuota.
+  `IA_MOTOR = "claude"` vuelve a `claude -p`. "Generar reporte" siempre usa Claude.
 - **Salida:** SQLite + reporte HTML que se abre solo en el navegador.
 - **Web (Fase 6):** NiceGUI, solo `127.0.0.1`, **misma `datos/runa.db`** que la CLI. La web
   no tiene lógica propia: llama a las mismas funciones que la CLI (por eso toda lógica nueva,
@@ -76,6 +79,9 @@ $env:PYTHONUTF8=1
 .\runa.bat contexto [--estado nuevo] [--repo R] [--id X] [--alrededor 20]   # lo que lee la IA
 .\runa.bat aplicar datos\revisiones\revision-AAAAMMDD-HHMM.json             # lo que escribe la IA
 
+# Revisión IA LOCAL (Ollama, sin cuota de Claude): marca los "nuevo" igual que la skill
+.\runa.bat revisar [--repo R] [--severidad S,S] [--id X,Y] [--bandeja todas] [--modelo qwen2.5-coder:7b]
+
 # Limpiar el historial de hallazgos (sin --si solo cuenta). En la web: botón Limpiar (borra lo filtrado)
 .\runa.bat borrar [--repo R] [--estado E,E] [--severidad S,S] --si
 
@@ -111,7 +117,9 @@ scope; `exportar()` la reusa la web) · `panel.py` (lógica de la web: filtros, 
 reportes; pura) · `web.py` (NiceGUI, solo dibuja; `raiz()` es la página) · `scope_h1.py` (CSV de
 scope de HackerOne, pura) · `trabajos.py` (un trabajo a la vez en segundo plano, log + Cancelar que
 mata el proceso; `GESTOR` único) · `corrida.py` (botón Run: clonar/actualizar + escanear) ·
-`ia.py` (botón "Revisar con IA": `claude -p "/revisar-hallazgos ..."` con `--permission-mode dontAsk`,
+`ia_local.py` (revisión con Ollama en localhost: clasifica el repo, un JSON con schema por hallazgo,
+valida contra enums y marca con `base.marcar`; JSON de auditoría en `datos/revisiones/revision-local-*`) ·
+`ia.py` (`ia.revisar` elige el motor según `config.IA_MOTOR`; `ia.disponible()` para la web; botón "Revisar con IA": `claude -p "/revisar-hallazgos ..."` con `--permission-mode dontAsk`,
 `--allowedTools` solo de runa + `Edit(./datos/revisiones/**)`, sin variables de API, exige
 `claude auth status` = claude.ai; flags verificadas en la doc oficial, ver PRUEBAS.md 6c) ·
 `reportar.py` (botón "Generar reporte": `exportar()` + `claude -p "/report-builder ..."` con cwd = assistant,
@@ -163,6 +171,8 @@ Los "secretos" ahí son **falsos**.
 - **Nunca** mandar el email ni datos personales del usuario a servicios externos.
 - Semgrep se corre con `--metrics=off` (no mandar telemetría).
 - **Web solo en localhost** (`127.0.0.1`), nunca `0.0.0.0`.
+- **Ollama solo en localhost** (`config.OLLAMA_URL`; `ia_local._url` rechaza otro host): el código
+  de los repos escaneados nunca sale de la PC.
 - **`claude -p` (Fases 6c/6d):** solo con la suscripción, **nunca por API** (que no se cuele
   una `ANTHROPIC_API_KEY` del entorno). Verificar las flags en la documentación oficial antes
   de programar, no inventarlas. Permisos mínimos con `--allowedTools`. **Prohibido

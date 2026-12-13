@@ -354,8 +354,8 @@ class TestWeb(ConAssistantTemporal, unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(base.listar(self.conexion)), 8)      # objetivo-vulnerable no es de vercel
 
     async def test_boton_ia_deshabilitado_sin_claude(self):
-        from runa import ia
-        with mock.patch.object(ia, "ruta_claude", return_value=None):
+        from runa import config, ia
+        with mock.patch.object(config, "IA_MOTOR", "claude"), mock.patch.object(ia, "ruta_claude", return_value=None):
             async with user_simulation(self.web.raiz) as user:
                 await user.open("/")
                 await user.should_see("Revisar con IA: corré la skill desde VS Code")
@@ -398,7 +398,7 @@ class TestWeb(ConAssistantTemporal, unittest.IsolatedAsyncioTestCase):
         def falso(ctx, repo, severidades, carpetas, ruta_base, bandeja):
             llamadas.append((repo, severidades, carpetas, ruta_base, bandeja))
             ctx.log("revisión falsa")
-        with mock.patch.object(ia, "ruta_claude", return_value="claude.exe"), \
+        with mock.patch.object(ia, "disponible", return_value=(True, "")), \
                 mock.patch.object(ia, "revisar", falso):
             async with user_simulation(self.web.raiz) as user:
                 await user.open("/")

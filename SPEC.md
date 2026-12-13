@@ -24,6 +24,14 @@ Vive en `hackhive/runa/`. Reusa las convenciones de mirador (git desde el commit
   suscripción: a mano desde VS Code (`/revisar-hallazgos`) o desde la web con
   Claude Code en modo no interactivo (`claude -p`, ver Fase 6c). **Nunca** con
   clave API.
+- **IA local (por defecto desde 2026-12-13).** Para no gastar la cuota de Claude, la revisión
+  de la capa 2 la puede hacer un modelo **local con Ollama** (`runa/ia_local.py`,
+  `config.IA_MOTOR = "local"`, modelo `config.MODELO_LOCAL`). Mismas reglas que la skill
+  (condensadas en el prompt), mismo formato de nota (arranca con `IA local (<modelo>)`) y mismos
+  estados; escribe solo con `base.marcar`. Ollama **solo en 127.0.0.1**: el código escaneado no
+  sale de la PC. Es más lento (sin GPU) y menos fino que Claude: los `confirmado` se miran a mano
+  antes de exportar. Con `IA_MOTOR = "claude"` todo vuelve a `claude -p`. "Generar reporte" (6d)
+  sigue siempre con Claude.
 - **Dos capas, en orden:**
   1. Semgrep → pasada ancha, rápida, encuentra patrones peligrosos conocidos.
   2. IA (skill) → revisa los hallazgos sospechosos, entiende el contexto, explica
@@ -191,6 +199,9 @@ alcance.
 
 ✅ "Aprieto Revisar con IA, veo el log en pantalla y los hallazgos quedan con
 `nota_ia` y estado, igual que si corriera la skill desde VS Code."
+
+Con `IA_MOTOR = "local"` el mismo botón (y la IA del Run y del Batch Run) usa Ollama en vez de
+`claude -p`; sin Ollama abierto o sin el modelo, el botón queda deshabilitado con el motivo.
 
 #### 6d — Botón "Generar reporte"
 
